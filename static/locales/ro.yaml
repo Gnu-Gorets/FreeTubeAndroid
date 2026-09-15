@@ -216,6 +216,7 @@ Settings:
     Check for Updates: 'Verifică dacă există actualizări'
     Fallback to Non-Preferred Backend on Failure: 'Comută la backendul nepreferat în caz de eroare'
     Enable Search Suggestions: 'Activează sugestiile de căutare'
+    Use Original Video Titles: Use Original Video Titles
     Default Landing Page: 'Pagina de pornire implicită'
     Locale Preference: 'Preferința de localizare'
     Preferred API Backend:
