@@ -54,6 +54,18 @@ export class StatsButton extends shaka.ui.Element {
       this.updateLocalizedStrings()
     })
 
+    this.eventManager.listen(events, 'localeChanged', () => {
+      this.updateLocalizedStrings()
+    })
+
+    this.eventManager.listen(controls, 'submenuopen', () => {
+      this.button_.classList.add('shaka-hidden')
+    })
+
+    this.eventManager.listen(controls, 'submenuclose', () => {
+      this.button_.classList.remove('shaka-hidden')
+    })
+
     this.updateLocalizedStrings()
   }
 
