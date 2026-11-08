@@ -39,6 +39,7 @@
           :use-theatre-mode="useTheatreMode"
           :autoplay-possible="autoplayPossible"
           :autoplay-enabled="autoplayEnabled"
+          :autoplay-on-load="resumeDownloadedPlayback"
           :watching-playlist="watchingPlaylist"
           :vr-projection="vrProjection"
           :start-in-fullscreen="startNextVideoInFullscreen"
@@ -49,6 +50,7 @@
           class="videoPlayer"
           @error="handlePlayerError"
           @loaded="handleVideoLoaded"
+          @play="handleDownloadedPlaybackStarted"
           @timeupdate="updateCurrentChapter"
           @ended="handleVideoEnded"
           @toggle-theatre-mode="useTheatreMode = !useTheatreMode"
@@ -153,6 +155,7 @@
         :get-playlist-state="getPlaylistState"
         :length-seconds="videoLengthSeconds"
         :video-thumbnail="thumbnail"
+        :download-available="usingAndroid && !isUpcoming && !isLive && !downloadedMission"
         :in-user-playlist="!!selectedUserPlaylist"
         :is-unlisted="isUnlisted"
         :content-disclosures="contentDisclosures"
@@ -163,6 +166,7 @@
         @pause-player="pausePlayer"
         @save-watched-progress="handleWatchProgressManualSave"
         @reload-player="onManualReloadRequested"
+        @download="openDownloadDialog"
       />
       <watch-video-chapters
         v-if="!hideChapters && !isLoading && videoChapters.length > 0"
@@ -208,7 +212,7 @@
         :class="{ theatrePlaylist: useTheatreMode }"
       />
       <watch-video-playlist
-        v-if="watchingPlaylist"
+        v-if="watchingPlaylist && playlistType !== 'downloaded'"
         v-show="!isLoading"
         ref="watchVideoPlaylist"
         :watch-view-loading="isLoading"
@@ -232,6 +236,16 @@
         @pause-player="pausePlayer"
       />
     </div>
+    <DownloadDialog
+      :visible="downloadDialogVisible"
+      :video="{ id: videoId, title: videoTitle, author: channelName, duration: videoLengthSeconds, thumbnail }"
+      :formats="downloadFormats"
+      :captions="captions"
+      :refresh-formats="refreshDownloadFormats"
+      :refresh-mission="refreshMission"
+      @close="downloadDialogVisible = false"
+      @queued="downloadDialogVisible = false"
+    />
   </div>
 </template>
 
