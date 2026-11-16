@@ -58,6 +58,8 @@
     "test:dash-quality-selection": "node _scripts/test-dash-quality-selection.mjs",
     "test:search-continuation": "node _scripts/test-search-continuation.mjs",
     "test:local-caption-label": "node _scripts/test-local-caption-label.mjs",
+    "test:local-api-fetch": "node _scripts/test-local-api-fetch.mjs",
+    "test:opml-parser": "node _scripts/test-opml-parser.mjs",
     "ci": "pnpm install --frozen-lockfile"
   },
   "dependencies": {
@@ -74,6 +76,7 @@
     "googlevideo": "^5.2.0",
     "marked": "^18.4.1",
     "process": "^0.11.10",
+    "sax": "^1.6.1",
     "shaka-player": "^5.3.7",
     "swiper": "^14.5.0",
     "vue": "^3.5.47",
@@ -116,7 +119,7 @@
     "sass": "^1.108.2",
     "sass-loader": "^17.1.1",
     "serialize-javascript": "^7.0.5",
-    "stylelint": "^18.2.0"
+    "stylelint": "^18.2.0",
     "stylelint-config-sass-guidelines": "^14.0.0",
     "stylelint-config-standard": "^41.0.0",
     "stylelint-high-performance-animation": "^2.1.0",
