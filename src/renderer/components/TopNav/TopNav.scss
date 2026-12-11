@@ -218,7 +218,7 @@
     @media only screen and (width <= 680px) {
       box-sizing: border-box;
       gap: 0;
-      inline-size: 100vw;
+      inline-size: 100vi;
       padding-block: 4px;
       padding-inline: 6px;
       background-color: var(--side-nav-color);
@@ -253,7 +253,7 @@
 
         :deep(.list) {
           inset-block-start: 100%;
-          inline-size: calc(100vw - 12px);
+          inline-size: calc(100vi - 12px);
           box-shadow: none;
         }
       }
