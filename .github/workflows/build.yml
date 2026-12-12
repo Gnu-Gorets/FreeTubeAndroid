@@ -17,7 +17,6 @@ on:
       - '.github/workflows/label-pr.yml'
       - '.github/workflows/no-response.yml'
       - '.github/workflows/release.yml'
-      - '.github/workflows/remove-outdated-labels.yml'
       - '.github/workflows/stale.yml'
       - '.github/workflows/updateSite.yml'
 
