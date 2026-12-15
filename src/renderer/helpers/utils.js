@@ -718,7 +718,8 @@ export function showExternalPlayerUnsupportedActionToast(externalPlayer, action)
   }
 
   const message = i18n.global.t('Video.External Player.UnsupportedActionTemplate', {
-    externalPlayer, action: actionString
+    externalPlayer,
+    action: actionString
   })
   showToast(message)
 }

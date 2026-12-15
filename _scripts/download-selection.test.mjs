@@ -16,7 +16,9 @@ test('labels sort alphabetically', () => {
     { label: 'english (US)' },
     { label: 'French (FR)' }
   ].sort(compareLabels).map(format => format.label), [
-    'english (US)', 'French (FR)', 'German (DE)'
+    'english (US)',
+    'French (FR)',
+    'German (DE)'
   ])
 })
 
@@ -26,7 +28,9 @@ test('video sorts MP4 before WebM by resolution', () => {
     { id: 'mp4-720', mimeType: 'video/mp4', height: 720, size: 10 },
     { id: 'mp4-1080', mimeType: 'video/mp4', height: 1080, size: 15 }
   ].sort(compareVideoFormats).map(format => format.id), [
-    'mp4-1080', 'mp4-720', 'webm-1080'
+    'mp4-1080',
+    'mp4-720',
+    'webm-1080'
   ])
 })
 
