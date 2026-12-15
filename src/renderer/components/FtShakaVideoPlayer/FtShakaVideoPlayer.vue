@@ -564,15 +564,7 @@ const sponsorSkips = computed(() => {
   }
 
   /** @type {SponsorBlockCategory[]} */
-  const sponsorCategories = ['sponsor',
-    'selfpromo',
-    'interaction',
-    'intro',
-    'outro',
-    'preview',
-    'music_offtopic',
-    'filler'
-  ]
+  const sponsorCategories = ['sponsor', 'selfpromo', 'interaction', 'intro', 'outro', 'preview', 'music_offtopic', 'filler']
 
   /** @type {Set<SponsorBlockCategory>} */
   const autoSkip = new Set()
@@ -2828,7 +2820,8 @@ function handleError(error, context, details) {
       'Recoverable network error retrying...\n' +
       `Category: ${categoryText} (${error.category})\n` +
       `Code: ${codeText} (${error.code})\n` +
-      'Data', error.data
+      'Data',
+      error.data
     )
     return
   }
