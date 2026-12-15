@@ -123,7 +123,8 @@ const externalPlayerCustomArgsTooltip = computed(() => {
       'Tooltips.External Player Settings.DefaultCustomArgumentsTemplate',
       {
         defaultCustomArguments: cmdArgs.defaultCustomArguments
-      })
+      }
+    )
     return `${tooltip} ${defaultArgs}`
   }
 
