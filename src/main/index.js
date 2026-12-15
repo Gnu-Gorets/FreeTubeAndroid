@@ -1,8 +1,19 @@
 import {
-  app, BrowserWindow, dialog, Menu, ipcMain,
-  powerSaveBlocker, screen, session, shell,
-  nativeTheme, net, protocol, clipboard,
-  Tray, ClipboardItem,
+  app,
+  BrowserWindow,
+  dialog,
+  Menu,
+  ipcMain,
+  powerSaveBlocker,
+  screen,
+  session,
+  shell,
+  nativeTheme,
+  net,
+  protocol,
+  clipboard,
+  Tray,
+  ClipboardItem,
 } from 'electron'
 import path from 'path'
 import cp from 'child_process'
@@ -950,7 +961,8 @@ function runApp() {
       windowStartupUrl = null,
       showWindowNow = false,
       searchQueryText = null
-    } = { }) {
+    } = {}
+  ) {
     // Syncing new window background to theme choice.
     const windowBackground = await baseHandlers.settings._findOne('baseTheme').then((setting) => {
       if (!setting) {
@@ -1465,7 +1477,8 @@ function runApp() {
     if (
       !isFreeTubeUrl(event.senderFrame.url) ||
       typeof filename !== 'string' ||
-      !(arrayBuffer instanceof ArrayBuffer)) {
+      !(arrayBuffer instanceof ArrayBuffer)
+    ) {
       return
     }
 

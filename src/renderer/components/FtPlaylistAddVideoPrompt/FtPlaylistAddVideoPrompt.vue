@@ -282,14 +282,12 @@ const getPlaylistIdsFiltered = (filter) => {
 
 const playlistIdsContainingVideosToBeAdded = computed(() => {
   return getPlaylistIdsFiltered((videoIdsToAdd, playlistVideoIds) =>
-    videoIdsToAdd.some((videoId) => playlistVideoIds.has(videoId))
-  )
+    videoIdsToAdd.some((videoId) => playlistVideoIds.has(videoId)))
 })
 
 const playlistIdsContainingAllVideosToBeAdded = computed(() => {
   return getPlaylistIdsFiltered((videoIdsToAdd, playlistVideoIds) =>
-    videoIdsToAdd.every((videoId) => playlistVideoIds.has(videoId))
-  )
+    videoIdsToAdd.every((videoId) => playlistVideoIds.has(videoId)))
 })
 
 const anyPlaylistContainsVideosToBeAdded = computed(() => {

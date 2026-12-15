@@ -25,7 +25,8 @@ export default defineConfig([
       'dist/',
       'eslint.config.mjs',
       // The JSON files inside this directory are auto-generated, so they don't follow the code style rules
-      'static/geolocations/'
+      'static/geolocations/',
+      'tmp/'
     ]
   },
   {
@@ -151,7 +152,6 @@ export default defineConfig([
       '@stylistic': stylistic,
     },
     rules: {
-      '@stylistic/array-bracket-spacing': ['error', 'never'],
       '@stylistic/arrow-spacing': ['error', { before: true, after: true }],
       '@stylistic/block-spacing': ['error', 'always'],
       '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: true }],
@@ -206,9 +206,11 @@ export default defineConfig([
       '@stylistic/no-tabs': 'error',
       '@stylistic/no-trailing-spaces': 'error',
       '@stylistic/no-whitespace-before-property': 'error',
-      '@stylistic/object-curly-newline': ['error', { multiline: true, consistent: true }],
-      '@stylistic/object-curly-spacing': ['error', 'always'],
-      '@stylistic/object-property-newline': ['error', { allowAllPropertiesOnSameLine: true }],
+      '@stylistic/list-style': ['error', {
+        empty: 'never',
+        multiLine: { minItems: 0 },
+        overrides: { '()': 'off' },
+      }],
       '@stylistic/operator-linebreak': ['error', 'after', { overrides: { '?': 'before', ':': 'before', '|>': 'before' } }],
       '@stylistic/padded-blocks': ['error', { blocks: 'never', switches: 'never', classes: 'never' }],
       '@stylistic/quote-props': ['error', 'as-needed'],

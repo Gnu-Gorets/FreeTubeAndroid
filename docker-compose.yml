@@ -9,7 +9,7 @@ services:
     volumes:
       - .:/workspace
       - /workspace/node_modules
-      - gradle-cache:/root/.gradle
+      - ${GRADLE_CACHE_DIR:-gradle-cache}:/root/.gradle
       - android-debug-keystore:/root/.android
       - pnpm-store:/pnpm/store
     environment:

@@ -66,20 +66,16 @@ import FtIconButton from '../FtIconButton/FtIconButton.vue'
 const { t } = useI18n()
 
 const generalPlayerShortcuts = computed(() =>
-  getLocalizedShortcutNamesAndValues(KeyboardShortcuts.VIDEO_PLAYER.GENERAL)
-)
+  getLocalizedShortcutNamesAndValues(KeyboardShortcuts.VIDEO_PLAYER.GENERAL))
 
 const playbackPlayerShortcuts = computed(() =>
-  getLocalizedShortcutNamesAndValues(KeyboardShortcuts.VIDEO_PLAYER.PLAYBACK)
-)
+  getLocalizedShortcutNamesAndValues(KeyboardShortcuts.VIDEO_PLAYER.PLAYBACK))
 
 const generalAppShortcuts = computed(() =>
-  getLocalizedShortcutNamesAndValues(KeyboardShortcuts.APP.GENERAL)
-)
+  getLocalizedShortcutNamesAndValues(KeyboardShortcuts.APP.GENERAL))
 
 const situationalAppShortcuts = computed(() =>
-  getLocalizedShortcutNamesAndValues(KeyboardShortcuts.APP.SITUATIONAL)
-)
+  getLocalizedShortcutNamesAndValues(KeyboardShortcuts.APP.SITUATIONAL))
 
 const primarySections = computed(() => [
   [
@@ -177,8 +173,7 @@ function getLocalizedShortcutNamesAndValues(dictionary) {
 
   return shortcutNameToShortcutsMappings
     .filter(([_localizedShortcutName, shortcutCodes]) =>
-      shortcutCodes.some(shortcutCode => Object.hasOwn(dictionary, shortcutCode))
-    )
+      shortcutCodes.some(shortcutCode => Object.hasOwn(dictionary, shortcutCode)))
     .map(([localizedShortcutName, shortcutCodes]) => {
       const localizedShortcuts = shortcutCodes.map(code => getLocalizedShortcut(dictionary[code]))
       return [localizedShortcutName, localizedShortcuts.join(shortcutLabelSeparator)]

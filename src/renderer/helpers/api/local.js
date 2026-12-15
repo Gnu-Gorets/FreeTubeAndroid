@@ -422,23 +422,21 @@ export async function getLocalSearchContinuation(continuationData) {
  */
 async function getHTMLPage(url, kind) {
   // This returns session/tracking cookies but they get removed in onHeadersReceived in the main process before they are saved by Electron
-  const htmlResponse = await fetchLocalApi(url,
-    {
-      headers: {
-        // We need to be able to parse the localised strings in the /next response data (e.g. view counts and published dates)
-        'Accept-Language': 'en-US',
-        ...(
-          // The "Cookie" header is forbidden by the fetch spec, so we set it as X-Cookie here
-          // and then convert it to the Cookie header in the main process
-          process.env.IS_ELECTRON
-            ? {
-                'X-Cookie': `PREF=tz=${Intl.DateTimeFormat().resolvedOptions().timeZone.replace('/', '.')}`
-              }
-            : {}
-        )
-      }
+  const htmlResponse = await fetchLocalApi(url, {
+    headers: {
+      // We need to be able to parse the localised strings in the /next response data (e.g. view counts and published dates)
+      'Accept-Language': 'en-US',
+      ...(
+      // The "Cookie" header is forbidden by the fetch spec, so we set it as X-Cookie here
+      // and then convert it to the Cookie header in the main process
+        process.env.IS_ELECTRON
+          ? {
+              'X-Cookie': `PREF=tz=${Intl.DateTimeFormat().resolvedOptions().timeZone.replace('/', '.')}`
+            }
+          : {}
+      )
     }
-  )
+  })
 
   const htmlPage = await htmlResponse.text()
 
@@ -589,8 +587,14 @@ function buildSessionFromYtConfig(ytConfig, fetchFunc) {
   }
 
   return new Session(
-    context, ytConfig.INNERTUBE_API_KEY, ytConfig.INNERTUBE_API_VERSION,
-    0, undefined, undefined, undefined, fetchFunc
+    context,
+    ytConfig.INNERTUBE_API_KEY,
+    ytConfig.INNERTUBE_API_VERSION,
+    0,
+    undefined,
+    undefined,
+    undefined,
+    fetchFunc
   )
 }
 
