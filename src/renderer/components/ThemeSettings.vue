@@ -316,9 +316,7 @@ function handleSmoothScrolling(value) {
   }
 
   if (process.env.IS_ELECTRON) {
-    store.dispatch('updateDisableSmoothScrolling',
-      disableSmoothScrollingToggleValue.value
-    ).then(() => {
+    store.dispatch('updateDisableSmoothScrolling', disableSmoothScrollingToggleValue.value).then(() => {
       window.ftElectron.relaunch()
     })
   }

@@ -176,7 +176,8 @@ const selectedFormat = computed(() => availableFormats.value.find(format => form
 watch([audioTracks, () => props.visible], () => {
   const refreshAudio = props.refreshMission?.parts?.find(part => part.kind === 'audio')
   selectedAudioTrackId.value = audioTracks.value.find(track => refreshAudio && matchesStreamSelection(
-    audioFormats.value.find(format => format.audioTrackId === track.id), refreshAudio
+    audioFormats.value.find(format => format.audioTrackId === track.id),
+    refreshAudio
   ))?.id ?? selectDefaultAudioTrack(audioTracks.value)?.id ?? ''
 }, { immediate: true })
 

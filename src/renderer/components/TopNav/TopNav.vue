@@ -171,7 +171,8 @@ const headerLogoTitle = computed(() => {
     page: translateWindowTitle(
       router.getRoutes()
         .find((route) => route.path === landingPage.value)
-        .meta.title)
+        .meta.title
+    )
   })
 })
 
@@ -301,8 +302,7 @@ const activeDataListProperties = computed(() => {
   for (let i = 0; i < activeDataList.value.length; i++) {
     properties.push(i < searchHistoryEntriesCount
       ? { isRemoveable: true, iconName: 'clock-rotate-left' }
-      : { isRemoveable: false, iconName: 'magnifying-glass' }
-    )
+      : { isRemoveable: false, iconName: 'magnifying-glass' })
   }
 
   return properties

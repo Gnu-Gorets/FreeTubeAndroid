@@ -420,8 +420,7 @@ export default defineComponent({
     },
     nextRecommendedVideo: function () {
       return this.recommendedVideos.find((video) =>
-        !this.isHiddenVideo(this.forbiddenTitles, this.channelsHiddenIdSet, video)
-      )
+        !this.isHiddenVideo(this.forbiddenTitles, this.channelsHiddenIdSet, video))
     },
     startTimeSeconds: function () {
       if (this.isLoading || this.isLive) {
@@ -680,8 +679,7 @@ export default defineComponent({
       if (!process.env.IS_ANDROID) return false
 
       const mission = getDownloads().find(item =>
-        item.status === 'completed' && item.kind === 'video' && item.video?.id === this.videoId && item.outputUri
-      )
+        item.status === 'completed' && item.kind === 'video' && item.video?.id === this.videoId && item.outputUri)
       if (!mission || this.playlistType !== 'downloaded') return false
 
       this.downloadedMission = mission
@@ -1204,8 +1202,7 @@ export default defineComponent({
               ?.projection_type ?? null
 
             const hasDirectAdaptiveFormats = result.streaming_data.adaptive_formats.some(format =>
-              format.url || format.signature_cipher || format.cipher
-            )
+              format.url || format.signature_cipher || format.cipher)
             console.warn('[Local playback] stream selection', {
               adaptiveFormats: result.streaming_data.adaptive_formats.length,
               hasDirectAdaptiveFormats,
@@ -1828,13 +1825,9 @@ export default defineComponent({
       }
 
       if (this.blockVideoAutoplay) {
-        showToast(this.t('Autoplay Interruption Timer',
-          this.defaultAutoplayInterruptionIntervalHours,
-          {
-            autoplayInterruptionIntervalHours: this.defaultAutoplayInterruptionIntervalHours
-          }),
-        3_600_000
-        )
+        showToast(this.t('Autoplay Interruption Timer', this.defaultAutoplayInterruptionIntervalHours, {
+          autoplayInterruptionIntervalHours: this.defaultAutoplayInterruptionIntervalHours
+        }), 3_600_000)
         this.resetAutoplayInterruptionTimeout()
         return
       }
