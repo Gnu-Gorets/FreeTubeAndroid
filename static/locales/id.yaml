@@ -520,7 +520,7 @@ Settings:
     Setting object has insufficient data, skipping item: Objek pengaturan tidak memiliki data yang cukup, item dilewati
     Unknown setting key: 'Kunci pengaturan tidak dikenal: {key}'
     Non-transferable setting key: 'Kunci pengaturan yang tidak dapat ditransfer: {key}'
-    Playlists have been successfully imported: 1/{total} daftar putar telah berhasil diimpor | {angka} {total} daftar putar telah berhasil diimpor
+    Playlists have been successfully imported: 1/{total} daftar putar telah berhasil diimpor | {count}/{total} daftar putar telah berhasil diimpor
   Distraction Free Settings:
     Hide Comment Likes: Sembunyikan Jumlah Suka pada Komentar
     Hide Channel Subscribers: Sembunyikan Jumlah Pelanggan Kanal
@@ -571,7 +571,7 @@ Settings:
     Hide Subscriptions Posts: Sembunyikan Postingan dalam Langganan
     Add: Tambah
     Remove: Hapus
-    More Items Count: +{angka} lainnya…
+    More Items Count: +{count} lainnya…
   The app needs to restart for changes to take effect. Restart and apply change?: Aplikasi butuh dimulai ulang agar perbubahan diterapkan. Mulai ulang dan terapkan perubahan?
   Proxy Settings:
     Error getting network information. Is your proxy configured properly?: Galat mendapatkan informasi jaringan. Apakah proksi Anda dikonfigurasi dengan benar?
@@ -642,7 +642,7 @@ Settings:
   Return to Settings Menu: Kembali ke Menu Pengaturan
   Sort Settings Sections (A-Z): Urutkan Bagian Pengaturan (A-Z)
   Search Settings: Pengaturan Pencarian
-  Settings found: 1 pengaturan ditemukan | {angka} pengaturan ditemukan
+  Settings found: 1 pengaturan ditemukan | {count} pengaturan ditemukan
   No Matching Settings: Tidak ada pengaturan yang sesuai dengan pencarianmu.
 About:
   #On About page
@@ -1174,5 +1174,5 @@ Compact side navigation: Navigasi samping ringkas
 Expand side navigation: Perluas navigasi samping
 Screenshot Clipboard Success: Tangkapan layar telah disimpan ke papan klip
 Screenshot Clipboard Error: Gagal menyalin tangkapan layar ke papan klip
-SponsorBlock Disabled on Channel: SponsorBlock dimatikan di {kanal}
-SponsorBlock Enabled on Channel: SponsorBlock diaktifkan di {kanal}
+SponsorBlock Disabled on Channel: SponsorBlock dimatikan di {channel}
+SponsorBlock Enabled on Channel: SponsorBlock diaktifkan di {channel}
