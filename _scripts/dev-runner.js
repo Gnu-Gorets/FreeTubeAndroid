@@ -125,8 +125,7 @@ function startMain() {
 
   compiler.watch({
     aggregateTimeout: 500,
-  },
-  err => {
+  }, err => {
     if (err) console.error(err)
   })
 }
@@ -155,8 +154,7 @@ function startPreload() {
 
   compiler.watch({
     aggregateTimeout: 500,
-  },
-  err => {
+  }, err => {
     if (err) console.error(err)
   })
 }

@@ -170,10 +170,9 @@ export default {
    * ) => void} handler
    */
   handleOpenInExternalPlayerResult: (handler) => {
-    ipcRenderer.on(IpcChannels.OPEN_IN_EXTERNAL_PLAYER_RESULT,
-      (event, externalPlayer, unsupportedActions, isPlaylist) => {
-        handler(externalPlayer, unsupportedActions, isPlaylist)
-      })
+    ipcRenderer.on(IpcChannels.OPEN_IN_EXTERNAL_PLAYER_RESULT, (event, externalPlayer, unsupportedActions, isPlaylist) => {
+      handler(externalPlayer, unsupportedActions, isPlaylist)
+    })
   },
 
   /**
