@@ -1743,7 +1743,8 @@ async function getChannelReleasesLocalMore() {
       await ensureChannelInstance()
 
       const { releases, continuationData } = await getLocalArtistTopicChannelReleasesContinuation(
-        channelInstance, releaseContinuationData.value
+        channelInstance,
+        releaseContinuationData.value
       )
 
       latestReleases.value = latestReleases.value.concat(releases)
