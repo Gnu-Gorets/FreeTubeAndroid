@@ -18,6 +18,8 @@ jobs:
   release:
     name: Build Android release
     runs-on: ubuntu-latest
+    env:
+      GRADLE_CACHE_DIR: ${{ runner.temp }}/gradle-cache
 
     steps:
       - name: Checkout
@@ -66,6 +68,13 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ runner.temp }}/gradle-cache
+          key: ${{ format('android-gradle-{0}-{1}', runner.os, hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties')) }}
+
       - name: Build Docker image
         run: docker compose build android-nightly
 
@@ -78,6 +87,13 @@ jobs:
             -e ANDROID_VERSION_CODE="$GITHUB_RUN_NUMBER" \
             -e ANDROID_APPLICATION_ID=io.freetubeapp.freetubeandroid.nightly \
             android-nightly
+
+      - name: Save Gradle cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        if: always() && steps.gradle-cache.outputs.cache-primary-key != steps.gradle-cache.outputs.cache-matched-key
+        with:
+          path: ${{ runner.temp }}/gradle-cache
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Publish nightly Release
         env:
