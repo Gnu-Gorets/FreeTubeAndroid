@@ -801,38 +801,57 @@ class MainActivity : Activity() {
     private fun runSettingsSortTest() {
         webView.evaluateJavascript(
             """
-            (() => {
+            (async () => {
               window.location.hash = '#/settings';
-              setTimeout(() => {
-                const expectedOff = ['general', 'theme', 'player', 'subscription', 'distraction', 'parental-control', 'privacy', 'data', 'proxy', 'sponsor-block', 'password'];
-                const expectedOn = ['general', 'data', 'distraction', 'parental-control', 'password', 'player', 'privacy', 'proxy', 'sponsor-block', 'subscription', 'theme'];
-                const links = [...document.querySelectorAll('.settingsMenu a[data-section]')];
-                const order = links.map(link => link.dataset.section);
-                const label = [...document.querySelectorAll('label')].find(element => element.textContent.includes('Sort settings sections (A-Z)'));
-                const input = label ? document.getElementById(label.htmlFor) : null;
-                const initial = input?.checked;
-                const readOrder = () => [...document.querySelectorAll('.settingsMenu a[data-section]')].map(link => link.dataset.section);
-                const orderMatches = (value, expected) => JSON.stringify(value) === JSON.stringify(expected);
-                const setState = (target, done) => {
-                  if (input.checked === target) {
-                    done();
-                    return;
-                  }
-                  input.click();
-                  setTimeout(done, 300);
+              const menu = () => [...document.querySelectorAll('.settingsMenu a[data-section]')];
+              const controls = () => [...document.querySelectorAll('.settingsMobileSort .switch-input, .switchRow .settingsToggle .switch-input')];
+              const visible = input => input.getClientRects().length > 0;
+              const ids = links => links.map(link => link.dataset.section);
+              const waitFor = async (condition, reason) => {
+                for (let attempt = 0; attempt < 50; attempt++) {
+                  if (condition()) return;
+                  await new Promise(resolve => setTimeout(resolve, 100));
+                }
+                throw new Error(reason);
+              };
+              const checkOrder = (expected, stage) => {
+                const actual = ids(menu());
+                if (actual.join(',') !== expected.join(',')) {
+                  throw new Error(stage + ': expected ' + expected.join(',') + '; got ' + actual.join(','));
+                }
+              };
+              try {
+                await waitFor(() => {
+                  const toggles = controls();
+                  return toggles.length === 2 && toggles.some(visible) && menu().length > 0 &&
+                    toggles.every(input => !input.disabled && input.checked === toggles[0].checked);
+                }, 'settings controls or menu not ready');
+                const toggles = controls();
+                const input = toggles.find(visible);
+                const other = toggles.find(toggle => toggle !== input);
+                const initial = input.checked;
+                const originalOrder = ids(menu());
+                const setSort = async enabled => {
+                  if (input.checked !== enabled) input.click();
+                  // Only the other switch reflects committed state without responding to the click.
+                  await waitFor(() => input.checked === enabled && other.checked === enabled, 'sort toggle did not settle: ' + enabled);
                 };
-                setState(false, () => {
-                  const offOrder = readOrder();
-                  setState(true, () => {
-                    const onOrder = readOrder();
-                    setState(initial, () => {
-                      const restored = input.checked === initial;
-                      const pass = orderMatches(offOrder, expectedOff) && orderMatches(onOrder, expectedOn) && restored;
-                      console.log('SETTINGS_SORT_TEST:' + (pass ? 'PASS' : 'FAIL') + ':' + JSON.stringify({ initial, order, offOrder, onOrder, restored }));
-                    });
-                  });
-                });
-              }, 1500);
+                try {
+                  await setSort(false);
+                  checkOrder(['general', 'theme', 'player', 'external-player', 'subscription', 'distraction', 'parental-control', 'privacy', 'data', 'downloads', 'proxy', 'sponsor-block', 'password'], 'default order');
+                  const [general, ...sections] = menu();
+                  const collator = new Intl.Collator([document.documentElement.lang || 'en', 'en'], { sensitivity: 'base' });
+                  const expected = ids([general, ...sections.sort((a, b) => collator.compare(a.textContent.trim(), b.textContent.trim()))]);
+                  await setSort(true);
+                  checkOrder(expected, 'sorted order');
+                } finally {
+                  await setSort(initial);
+                  checkOrder(originalOrder, 'restored order');
+                }
+                console.log('SETTINGS_SORT_TEST:PASS');
+              } catch (error) {
+                console.log('SETTINGS_SORT_TEST:FAIL:' + error.message);
+              }
             })();
             """.trimIndent(),
             null
