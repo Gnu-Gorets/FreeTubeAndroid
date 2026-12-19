@@ -45,6 +45,17 @@ services:
           -PandroidVersionCode="$${version_code}" \
           -PandroidApplicationId="$${application_id}"
 
+  android-emulator:
+    profiles: [android-smoke]
+    image: budtmo/docker-android:emulator_14.0_v3.9.1-p3
+    devices:
+      - /dev/kvm
+    ports:
+      - "127.0.0.1:15555:5555"
+    environment:
+      EMULATOR_DEVICE: Samsung Galaxy S10
+      USER_BEHAVIOR_ANALYTICS: "false"
+
 volumes:
   gradle-cache: {}
   android-debug-keystore: {}

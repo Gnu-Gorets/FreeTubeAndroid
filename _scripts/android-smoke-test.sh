@@ -398,17 +398,28 @@ fullscreen_fit_screen() {
 }
 
 run_web_smoke_action() {
-  local action="$1" query="${2:-}" result="" marker shell_query
+  local action="$1" query="${2:-}" result="" marker shell_query request_id
+  local -a extra=()
   marker="SMOKE_${action^^}_TEST:"
+  if [[ "$action" == reload ]]; then
+    request_id="$BASHPID-$RANDOM-$RANDOM"
+    extra=(--es smoke_request_id "$request_id")
+    marker+="$request_id:"
+  fi
   printf -v shell_query '%q' "$query"
   adb_shell am start -a io.freetubeapp.freetubeandroid.TEST_SMOKE_ACTION \
-    --es action "$action" --es query "$shell_query" -n "$ACTIVITY" >/dev/null 2>&1 || return 1
+    --es action "$action" --es query "$shell_query" "${extra[@]}" -n "$ACTIVITY" >/dev/null 2>&1 || return 1
   [[ "$action" == "fullscreen" ]] && adb_shell input keyevent KEYCODE_F
   for _ in $(seq 1 "$TIMEOUT"); do
-    result=$(adb_cmd logcat -d -v brief | grep "$marker" | tail -1 || true)
+    result=$(adb_cmd logcat -d -v brief | grep -F "$marker" | tail -1 || true)
     [[ -n "$result" ]] && break
     sleep 1
   done
+  if [[ "$action" == reload ]]; then
+    echo "${result:-${marker}TIMEOUT}"
+    [[ "${result##*"$marker"}" == PASS ]]
+    return
+  fi
   [[ "$result" == *"${marker}PASS"* ]]
 }
 
@@ -497,7 +508,10 @@ cold_start() {
   clean_logs
   adb_shell am force-stop "$PACKAGE"
   start_app || return 1
-  screenshot cold-start
+  if ! screenshot cold-start || [[ ! -s "$ARTIFACT_DIR/cold-start.png" ]]; then
+    printf 'Could not capture nonempty screenshot: %s\n' "$ARTIFACT_DIR/cold-start.png" >&2
+    return 1
+  fi
   no_runtime_errors
 }
 
@@ -729,7 +743,7 @@ reload() {
   clean_logs
   start_app || return 1
   run_web_smoke_action reload || return 1
-  screenshot reload-after
+  screenshot reload-after || return 1
   no_native_crash
 }
 
