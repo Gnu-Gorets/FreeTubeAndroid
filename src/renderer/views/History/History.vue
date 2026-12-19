@@ -3,7 +3,7 @@
     <FtCard
       class="card"
     >
-      <h2>
+      <h2 data-test="history-heading">
         <FontAwesomeIcon
           :icon="['fas', 'history']"
           class="headingIcon"
