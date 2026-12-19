@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import test from 'node:test'
 
+const [realTimeout, realSleep] = execFileSync('bash', ['-c', 'command -v timeout; command -v sleep'], { encoding: 'utf8' }).trim().split('\n')
 const serial = '127.0.0.1:15555'
 const cid = 'a'.repeat(64)
 const buildCommand = 'docker compose run --rm android-build '
@@ -18,7 +19,25 @@ name=$(basename "$0")
 printf '%s %s\\n' "$name" "$*" >> "$MOCK_LOG"
 case "$name $*" in
   'stat -Lc %a:%u:%g:%t:%T /dev/kvm') echo '666:0:1:a:e8' ;;
+  'timeout --kill-after=2s 8s docker '*)
+    shift 2
+    if [[ $MODE == inspect-timeout && $2 == inspect ]]; then
+      exec "$REAL_TIMEOUT" --kill-after=0.1s 0.1s "$@"
+    fi
+    exec "$REAL_TIMEOUT" --kill-after=2s 8s "$@"
+    ;;
+  'timeout 8 adb '*) exec "$REAL_TIMEOUT" "$@" ;;
   'docker context inspect --format {{.Endpoints.docker.Host}}') echo 'unix:///var/run/docker.sock' ;;
+  'docker version --format {{.Server.Version}}')
+    case "$MODE" in
+      engine-old) echo 27.5.1 ;;
+      engine-unknown) echo unknown ;;
+      engine-prerelease) echo 28.0.0-rc.1 ;;
+      engine-query-fail) echo 29.10.2; exit 1 ;;
+      pass) echo 28.0.0 ;;
+      *) echo 29.10.2 ;;
+    esac
+    ;;
   'docker compose run --rm -d --service-ports --no-deps --name freetube-smoke-avd --label io.freetubeapp.freetubeandroid.smoke-run='*' android-emulator')
     [[ $MODE != collision ]] || exit 19
     shift 9
@@ -31,13 +50,26 @@ case "$name $*" in
   'docker container ls --all --no-trunc --quiet --filter label=io.freetubeapp.freetubeandroid.smoke-run='*)
     if [[ -f $MOCK_LOG.owner && $7 == "$(<"$MOCK_LOG.owner")" ]]; then echo '${cid}'; fi
     ;;
-  'docker rm -f ${cid}') rm "$MOCK_LOG.owner" ;;
-  'docker port ${cid} 5555/tcp') echo '${serial}' ;;
+  'docker rm -f ${cid}')
+    [[ $MODE != cleanup-timeout ]] || exit 124
+    rm "$MOCK_LOG.owner"
+    ;;
+  'docker port ${cid} 5555/tcp')
+    echo '${serial}'
+    [[ $MODE != port-fail ]]
+    ;;
   'docker exec ${cid} head -c 16 /home/androidusr/device_status') echo READY ;;
-  'docker inspect --format {{.State.Running}} ${cid}') echo true ;;
+  'docker inspect --format {{.State.Running}} ${cid}')
+    if [[ $MODE == inspect-timeout ]]; then
+      trap '' TERM
+      exec "$REAL_SLEEP" 1
+    fi
+    echo true
+    ;;
   '${buildCommand}bash -lc '*)
     mkdir -p "$(dirname '${apk}')"
     echo 'debug APK' > '${apk}'
+    if [[ $MODE == build-disconnect ]]; then rm "$MOCK_LOG.connected"; fi
     ;;
   'adb devices -l')
     echo 'List of devices attached'
@@ -83,11 +115,11 @@ function run(t, mode) {
   const wrapper = join(scripts, 'android-emulator-smoke.sh')
   copyFileSync(new URL('./android-emulator-smoke.sh', import.meta.url), wrapper)
   writeFileSync(join(bin, 'stub'), stub, { mode: 0o755 })
-  for (const name of ['adb', 'docker', 'sleep', 'stat']) symlinkSync('stub', join(bin, name))
+  for (const name of ['adb', 'docker', 'sleep', 'stat', 'timeout']) symlinkSync('stub', join(bin, name))
   symlinkSync(join(bin, 'stub'), join(scripts, 'android-smoke-test.sh'))
   const result = spawnSync('bash', [wrapper], {
     cwd: bin,
-    env: { ...process.env, DOCKER_HOST: '', PATH: `${bin}${delimiter}${process.env.PATH}`, TMPDIR: dir, MOCK_LOG: log, MODE: mode },
+    env: { ...process.env, DOCKER_HOST: '', PATH: `${bin}${delimiter}${process.env.PATH}`, TMPDIR: dir, MOCK_LOG: log, MODE: mode, REAL_TIMEOUT: realTimeout, REAL_SLEEP: realSleep },
     encoding: 'utf8',
     timeout: 5000
   })
@@ -105,6 +137,14 @@ test('builds APK and runs checks in order on owned AVD', t => {
   assert.ok(build < calls.indexOf(checks[0]))
   assert.equal(calls.filter(line => line === `adb connect ${serial}`).length, 2)
   assert.ok(calls.includes(`adb disconnect ${serial}`))
+  assert.ok(calls.includes(`docker rm -f ${cid}`))
+})
+
+test('reconnects ADB if transport drops during build', t => {
+  const { result, calls, checks } = run(t, 'build-disconnect')
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(checks, smoke)
+  assert.ok(calls.lastIndexOf(`adb connect ${serial}`) > calls.findIndex(line => line.startsWith(buildCommand)))
   assert.ok(calls.includes(`docker rm -f ${cid}`))
 })
 
@@ -133,6 +173,46 @@ for (const [mode, status] of [['launch-fail', 25], ['INT', 130], ['TERM', 143]])
     assert.ok(!calls.some(line => /^adb (connect|disconnect) /.test(line)))
   })
 }
+
+for (const [mode, message] of [
+  ['engine-old', /Docker Engine 28\.0\.0 or newer/],
+  ['engine-unknown', /Docker Engine 28\.0\.0 or newer/],
+  ['engine-prerelease', /Docker Engine 28\.0\.0 or newer/],
+  ['engine-query-fail', /Could not read Docker Engine server version/]
+]) {
+  test(`rejects engine before Compose or ADB: ${mode}`, t => {
+    const { result, calls } = run(t, mode)
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(result.stderr, message)
+    assert.ok(!calls.some(line => /^(docker compose|adb )/.test(line)))
+  })
+}
+
+test('stops polling and cleans up after Docker inspect stalls', t => {
+  const { result, calls, checks } = run(t, 'inspect-timeout')
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /Could not inspect smoke container/)
+  assert.deepEqual(checks, [])
+  assert.ok(!calls.some(line => line.startsWith(buildCommand)))
+  assert.ok(calls.includes(`docker rm -f ${cid}`))
+})
+
+test('does not trust port output from failed Docker command', t => {
+  const { result, calls, checks } = run(t, 'port-fail')
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /Could not verify ADB port binding/)
+  assert.deepEqual(checks, [])
+  assert.ok(!calls.some(line => /^adb (connect|disconnect) /.test(line)))
+  assert.ok(calls.includes(`docker rm -f ${cid}`))
+})
+
+test('reports failed cleanup after successful smoke checks', t => {
+  const { result, calls, checks } = run(t, 'cleanup-timeout')
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /Could not clean up AVD with label io\.freetubeapp\.freetubeandroid\.smoke-run=/)
+  assert.deepEqual(checks, smoke)
+  assert.ok(calls.includes(`timeout --kill-after=2s 8s docker rm -f ${cid}`))
+})
 
 for (const mode of ['busy', 'collision']) {
   test(`does not clean up resources it does not own: ${mode}`, t => {

@@ -508,7 +508,10 @@ cold_start() {
   clean_logs
   adb_shell am force-stop "$PACKAGE"
   start_app || return 1
-  screenshot cold-start
+  if ! screenshot cold-start || [[ ! -s "$ARTIFACT_DIR/cold-start.png" ]]; then
+    printf 'Could not capture nonempty screenshot: %s\n' "$ARTIFACT_DIR/cold-start.png" >&2
+    return 1
+  fi
   no_runtime_errors
 }
 
