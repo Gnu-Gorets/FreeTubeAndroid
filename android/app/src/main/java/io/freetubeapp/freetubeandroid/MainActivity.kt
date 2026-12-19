@@ -77,13 +77,28 @@ class MainActivity : Activity() {
             })();
         """
         const val EXIT_PIP_SCRIPT = "window.__ftRestorePictureInPicture?.()"
+        private const val RELOAD_SMOKE_HISTORY_VISIBLE = """
+            (() => {
+              const heading = document.querySelector('[role="main"] [data-test="history-heading"]');
+              if (location.href !== 'file:///android_asset/index.html#/history' ||
+                  !heading || !heading.textContent.trim() || heading.closest('.fade-enter-active') ||
+                  getComputedStyle(heading).visibility !== 'visible') return false;
+              const bounds = heading.getBoundingClientRect();
+              return bounds.width > 0 && bounds.height > 0 && bounds.left < innerWidth &&
+                bounds.top < innerHeight && bounds.right > 0 && bounds.bottom > 0;
+            })()
+        """
     }
+
+    private enum class ReloadSmokePhase { PREPARING, SWIPING, NAVIGATING, RENDERING }
+
+    private class ReloadSmokeAttempt(val id: String, var phase: ReloadSmokePhase = ReloadSmokePhase.PREPARING)
 
     private lateinit var webView: WebView
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var androidBridge: AndroidBridge
     private var pendingDeepLink: Intent? = null
-    private var reloadSmokePending = false
+    private var reloadSmokeAttempt: ReloadSmokeAttempt? = null
     private var webAppReady = false
 
     @Suppress("DEPRECATION")
@@ -97,7 +112,10 @@ class MainActivity : Activity() {
         webView = findViewById(R.id.webView)
         webView.setBackgroundColor(Color.rgb(16, 16, 16))
         swipeRefresh = findViewById(R.id.swipeRefresh)
-        swipeRefresh.setOnRefreshListener { webView.reload() }
+        swipeRefresh.setOnRefreshListener {
+            reloadSmokeAttempt?.takeIf { it.phase == ReloadSmokePhase.SWIPING }?.phase = ReloadSmokePhase.NAVIGATING
+            webView.reload()
+        }
         ViewCompat.setOnApplyWindowInsetsListener(swipeRefresh) { view, insets ->
             val safeInsets = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -113,9 +131,19 @@ class MainActivity : Activity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 webAppReady = false
-                if (reloadSmokePending) {
-                    reloadSmokePending = false
-                    Log.i("FreeTubeSmoke", "SMOKE_RELOAD_TEST:PASS")
+                reloadSmokeAttempt?.let { attempt ->
+                    when (attempt.phase) {
+                        ReloadSmokePhase.PREPARING -> Unit
+                        ReloadSmokePhase.NAVIGATING -> {
+                            if (url?.substringBefore('#') == "file:///android_asset/index.html") {
+                                attempt.phase = ReloadSmokePhase.RENDERING
+                                waitForReloadSmokeDraw(attempt)
+                            } else {
+                                finishReloadSmoke(attempt, "FAIL:unexpected-navigation")
+                            }
+                        }
+                        else -> finishReloadSmoke(attempt, "FAIL:unexpected-navigation")
+                    }
                 }
             }
 
@@ -335,6 +363,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        reloadSmokeAttempt = null
         Log.i("FreeTubeLifecycle", "onDestroy finishing=$isFinishing changingConfigurations=$isChangingConfigurations")
         androidBridge.dispose()
         androidBridge.cancelMediaNotification()
@@ -362,7 +391,7 @@ class MainActivity : Activity() {
                     val action = intent.getStringExtra("action")
                     if (action == "fullscreen") runFullscreenSmokeAction()
                     else if (action == "long_press") runLongPressSmokeAction()
-                    else if (action == "reload") runReloadSmokeAction()
+                    else if (action == "reload") runReloadSmokeAction(intent.getStringExtra("smoke_request_id"))
                     else runSmokeAction(action, intent.getStringExtra("query"))
                 }
             }
@@ -373,13 +402,32 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun runReloadSmokeAction() {
-        if (reloadSmokePending) {
-            Log.i("FreeTubeSmoke", "SMOKE_RELOAD_TEST:FAIL:already-pending")
+    private fun runReloadSmokeAction(id: String?) {
+        if (id == null || !id.matches(Regex("[0-9]+-[0-9]+-[0-9]+"))) return
+        if (reloadSmokeAttempt != null) {
+            Log.i("FreeTubeSmoke", "SMOKE_RELOAD_TEST:$id:FAIL:already-pending")
             return
         }
-        reloadSmokePending = true
-        swipeRefresh.post {
+        val attempt = ReloadSmokeAttempt(id)
+        reloadSmokeAttempt = attempt
+        webView.postDelayed({
+            val reason = when (attempt.phase) {
+                ReloadSmokePhase.PREPARING -> "history-not-ready"
+                ReloadSmokePhase.SWIPING -> "gesture-not-triggered"
+                ReloadSmokePhase.NAVIGATING -> "reload-not-started"
+                ReloadSmokePhase.RENDERING -> "history-not-rendered"
+            }
+            finishReloadSmoke(attempt, "FAIL:$reason")
+        }, 15000)
+        waitForReloadSmoke(attempt, ReloadSmokePhase.PREPARING, """
+            (() => {
+              if (location.hash !== '#/history') location.hash = '#/history';
+              if (!$RELOAD_SMOKE_HISTORY_VISIBLE) return false;
+              window.__ftReloadSmokeBefore = true;
+              return true;
+            })()
+        """) {
+            attempt.phase = ReloadSmokePhase.SWIPING
             val width = swipeRefresh.width.toFloat()
             val height = swipeRefresh.height.toFloat()
             val x = width / 2
@@ -399,13 +447,34 @@ class MainActivity : Activity() {
             val up = MotionEvent.obtain(start, start + 600L, MotionEvent.ACTION_UP, x, endY, 0)
             swipeRefresh.dispatchTouchEvent(up)
             up.recycle()
-            swipeRefresh.postDelayed({
-                if (reloadSmokePending) {
-                    reloadSmokePending = false
-                    Log.i("FreeTubeSmoke", "SMOKE_RELOAD_TEST:FAIL:gesture-not-triggered")
-                }
-            }, 5000)
         }
+    }
+
+    private fun waitForReloadSmoke(attempt: ReloadSmokeAttempt, phase: ReloadSmokePhase, script: String, ready: () -> Unit) {
+        if (reloadSmokeAttempt !== attempt || attempt.phase != phase) return
+        webView.evaluateJavascript(script) { result ->
+            if (reloadSmokeAttempt !== attempt || attempt.phase != phase) return@evaluateJavascript
+            if (result == "true") ready()
+            else webView.postDelayed({ waitForReloadSmoke(attempt, phase, script, ready) }, 100)
+        }
+    }
+
+    private fun waitForReloadSmokeDraw(attempt: ReloadSmokeAttempt) {
+        waitForReloadSmoke(attempt, ReloadSmokePhase.RENDERING, "!window.__ftReloadSmokeBefore && $RELOAD_SMOKE_HISTORY_VISIBLE") {
+            webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    if (reloadSmokeAttempt !== attempt) return
+                    // Allow the ready visual state to draw before smoke takes its screenshot.
+                    webView.postOnAnimation { webView.postOnAnimation { finishReloadSmoke(attempt, "PASS") } }
+                }
+            })
+        }
+    }
+
+    private fun finishReloadSmoke(attempt: ReloadSmokeAttempt, result: String) {
+        if (reloadSmokeAttempt !== attempt) return
+        reloadSmokeAttempt = null
+        Log.i("FreeTubeSmoke", "SMOKE_RELOAD_TEST:${attempt.id}:$result")
     }
 
     private fun runLongPressSmokeAction() {
