@@ -69,12 +69,13 @@ jobs:
         id: gradle-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
-          path: ${{ runner.temp }}/gradle-cache
-          key: ${{ format('android-gradle-{0}-{1}', runner.os, hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties')) }}
+          path: |
+            ${{ runner.temp }}/gradle-cache/caches/modules-2
+            ${{ runner.temp }}/gradle-cache/wrapper/dists
+          key: android-gradle-v2-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: android-gradle-v2-${{ runner.os }}-
 
       - name: Build Docker image
-        env:
-          GRADLE_CACHE_DIR: ${{ runner.temp }}/gradle-cache
         run: docker compose build android-nightly
 
       - name: Build signed release APK
@@ -88,11 +89,25 @@ jobs:
             -e ANDROID_APPLICATION_ID=io.freetubeapp.freetubeandroid.nightly \
             android-nightly
 
+      - name: Prepare Gradle cache for runner
+        id: prepare-gradle-cache
+        if: steps.gradle-cache.outputs.cache-primary-key != '' && steps.gradle-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GRADLE_CACHE_DIR: ${{ runner.temp }}/gradle-cache
+        shell: bash
+        run: |
+          modules="$GRADLE_CACHE_DIR/caches/modules-2"
+          sudo find "$modules" -maxdepth 1 -type f \( -name '*.lock' -o -name gc.properties \) -delete
+          sudo chown -R -- "$(id -u):$(id -g)" "$modules" "$GRADLE_CACHE_DIR/wrapper/dists"
+
       - name: Save Gradle cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
-        if: always() && steps.gradle-cache.outputs.cache-primary-key != steps.gradle-cache.outputs.cache-matched-key
+        if: steps.prepare-gradle-cache.outcome == 'success'
         with:
-          path: ${{ runner.temp }}/gradle-cache
+          path: |
+            ${{ runner.temp }}/gradle-cache/caches/modules-2
+            ${{ runner.temp }}/gradle-cache/wrapper/dists
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Publish nightly Release
