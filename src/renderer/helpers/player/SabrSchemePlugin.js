@@ -85,7 +85,7 @@ let nextStreamId = 0
  * @property {() => void | undefined} cleanup
  */
 
-/** @typedef {'SABR_ERROR' | 'SABR_REDIRECT' | 'RELOAD_PLAYER_RESPONSE' | 'STREAM_PROTECTION_STATUS' | 'RELOAD_DUE_TO_BACKOFF' | 'BACKOFF_DETECTED' | 'BACKOFF_POLICY' | 'BACKOFF_RESPONSE' | 'REQUEST_TIMEOUT'} SabrDebugMsgType */
+/** @typedef {'SABR_ERROR' | 'SABR_REDIRECT' | 'RELOAD_PLAYER_RESPONSE' | 'STREAM_PROTECTION_STATUS' | 'RELOAD_DUE_TO_BACKOFF' | 'BACKOFF_DETECTED' | 'BACKOFF_POLICY' | 'BACKOFF_RESPONSE' | 'MEDIA_HEADER_INVALID' | 'REQUEST_TIMEOUT'} SabrDebugMsgType */
 
 /**
  * @param {SabrDebugMsgType} messageType
@@ -109,7 +109,7 @@ function logDebugMessage(messageType, details) {
   const androidDiagnostic = process.env.IS_ANDROID && (
     messageType === 'BACKOFF_POLICY' || messageType === 'BACKOFF_DETECTED' || messageType === 'BACKOFF_RESPONSE' ||
     messageType === 'RELOAD_DUE_TO_BACKOFF' || messageType === 'RELOAD_PLAYER_RESPONSE' ||
-    messageType === 'REQUEST_TIMEOUT'
+    messageType === 'MEDIA_HEADER_INVALID' || messageType === 'REQUEST_TIMEOUT'
   )
   if (androidDiagnostic || debugMessageEnabled(messageType)) {
     console.warn(`[SABR] ${messageType} ${JSON.stringify(details)}`)
@@ -329,6 +329,11 @@ async function doRequest(
   /** @type {Uint8Array[]} */
   const responseDataChunks = []
   let segmentComplete = false
+  let responseEnded = false
+  let mediaHeaderId
+  let mediaHeaderCount = 0
+  let backoffPolicyId
+  const headerRejections = new Set()
   let shouldRetry = false
   let shouldRetryDueToNextRequestPolicy = false
 
@@ -409,8 +414,6 @@ async function doRequest(
     }
 
     const { itag, lastModified, xtags } = formatIdFromString(operationInputs.formatIdString)
-    let mediaHeaderId
-    let backoffPolicyId
 
     const umpReader = new UmpReader({
       onPart: (type, data) => {
@@ -446,23 +449,31 @@ async function doRequest(
             break
           }
           case UMPPartId.MEDIA_HEADER: {
-            if (mediaHeaderId === undefined) {
-              const mediaHeader = decodePart(data, MediaHeader)
-              if (!mediaHeader) break
+            mediaHeaderCount++
+            if (mediaHeaderId !== undefined) break
 
-              if (
-                mediaHeader.formatId.itag === itag &&
-                mediaHeader.formatId.lastModified === lastModified &&
-                mediaHeader.formatId.xtags === xtags
-              ) {
-                if (operationInputs.isInit && mediaHeader.isInitializationSegment) {
-                  mediaHeaderId = mediaHeader.headerId
-                } else if (!operationInputs.isInit && mediaHeader.segmentNum === operationInputs.sequenceNumber) {
-                  mediaHeaderId = mediaHeader.headerId
-                }
-              }
+            const mediaHeader = decodePart(data, MediaHeader)
+            if (!mediaHeader) {
+              headerRejections.add('decode_failed')
+              break
             }
 
+            const { formatId, headerId, isInitializationSegment, segmentNum } = mediaHeader
+            if (!formatId) headerRejections.add('missing_format_id')
+
+            if (formatId.itag !== itag) {
+              headerRejections.add('itag_mismatch')
+            } else if (formatId.lastModified !== lastModified) {
+              headerRejections.add('last_modified_mismatch')
+            } else if (formatId.xtags !== xtags) {
+              headerRejections.add(!formatId.xtags && !xtags ? 'empty_xtags_mismatch' : 'xtags_mismatch')
+            } else if (isInit ? !isInitializationSegment : segmentNum !== sequenceNumber) {
+              headerRejections.add(isInit ? 'not_initialization_segment' : 'sequence_mismatch')
+            } else if (headerId === undefined) {
+              headerRejections.add('missing_header_id')
+            } else {
+              mediaHeaderId = headerId
+            }
             break
           }
           case UMPPartId.MEDIA: {
@@ -582,9 +593,7 @@ async function doRequest(
         readObj = await reader.read()
       }
     }
-    if (backoffPolicyId !== undefined) {
-      logRequest('BACKOFF_RESPONSE', { policyId: backoffPolicyId, matchedHeader: mediaHeaderId !== undefined, segmentComplete })
-    }
+    responseEnded = readObj.done
   } catch (error) {
     if (currentState.abortStatus.cancelled) {
       throw createRecoverableNetworkError(ShakaError.Code.OPERATION_ABORTED, operationInputs.uri, operationInputs.requestType)
@@ -593,6 +602,17 @@ async function doRequest(
       throw createRecoverableNetworkError(ShakaError.Code.TIMEOUT, operationInputs.uri, operationInputs.requestType)
     } else if (!currentState.abortStatus.finished) {
       throw createRecoverableNetworkError(ShakaError.Code.HTTP_ERROR, operationInputs.uri, error, operationInputs.requestType)
+    }
+  } finally {
+    if (backoffPolicyId !== undefined || headerRejections.has('missing_format_id')) {
+      logRequest(backoffPolicyId !== undefined ? 'BACKOFF_RESPONSE' : 'MEDIA_HEADER_INVALID', {
+        policyId: backoffPolicyId,
+        mediaHeaderCount,
+        headerRejections: [...headerRejections],
+        termination: segmentComplete ? 'segment_complete' : responseEnded ? 'eof' : 'interrupted',
+        matchedHeader: mediaHeaderId !== undefined,
+        segmentComplete,
+      })
     }
   }
 
