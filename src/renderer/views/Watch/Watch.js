@@ -294,6 +294,7 @@ export default defineComponent({
       streamingDataExpiryDate: null,
       currentPlaybackRate: null,
       isReloadingView: false,
+      sabrAutoReloadUsed: false,
       downloadedMission: null,
       refreshMissionId: ''
     }
@@ -469,7 +470,10 @@ export default defineComponent({
     }
   },
   watch: {
-    async $route() {
+    async $route(current, previous) {
+      if (current.params.id !== previous.params.id) {
+        this.sabrAutoReloadUsed = false
+      }
       console.warn('[Downloads] Watch route changed')
       await this.reloadView()
     },
@@ -2360,10 +2364,11 @@ export default defineComponent({
       if (timestamp > 0) {
         // Reload at the middle should restart at current timestamp
         try {
-          await this.$router.replace({
+          const failure = await this.$router.replace({
             path: this.$route.path,
             query: { ...this.$route.query, oneTimeTimestamp: timestamp },
           })
+          return !failure
         } catch (failure) {
           if (isNavigationFailure(failure, NavigationFailureType.duplicated)) {
             // Already on route with same timestamp, allow reloadView to run instead
@@ -2372,22 +2377,36 @@ export default defineComponent({
           }
         }
       }
+      return false
     },
 
     onManualReloadRequested: throttle(async function () {
+      this.sabrAutoReloadUsed = false
       await this.saveWatchProgressForReload()
       await this.reloadView()
     }, 1000),
 
     async onSabrReloadRequested() {
+      if (process.env.IS_ANDROID) {
+        if (this.sabrAutoReloadUsed) {
+          this.errorMessage = this.t('Video.SABR playback did not recover')
+          console.warn('[SABR] AUTO_RELOAD_LIMIT_REACHED')
+          return
+        }
+        this.sabrAutoReloadUsed = true
+      }
+
       // Saving progress can trigger a route reload.
       const cacheHit = invalidateLocalVideoInfo(this.videoId)
       if (process.env.IS_ANDROID) {
         console.warn(`[SABR] VIDEO_INFO_INVALIDATED ${JSON.stringify({ cacheHit })}`)
       }
       showToast('Reloading player according to SABR request')
-      await this.saveWatchProgressForReload()
-      await this.reloadView()
+      const routeChanged = await this.saveWatchProgressForReload()
+      // Android route watcher already reloads after a successful position update.
+      if (!process.env.IS_ANDROID || !routeChanged) {
+        await this.reloadView()
+      }
     },
 
     ...mapActions([
