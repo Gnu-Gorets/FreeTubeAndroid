@@ -85,7 +85,7 @@ let nextStreamId = 0
  * @property {() => void | undefined} cleanup
  */
 
-/** @typedef {'SABR_ERROR' | 'SABR_REDIRECT' | 'RELOAD_PLAYER_RESPONSE' | 'STREAM_PROTECTION_STATUS' | 'RELOAD_DUE_TO_BACKOFF' | 'BACKOFF_DETECTED' | 'BACKOFF_POLICY' | 'REQUEST_TIMEOUT'} SabrDebugMsgType */
+/** @typedef {'SABR_ERROR' | 'SABR_REDIRECT' | 'RELOAD_PLAYER_RESPONSE' | 'STREAM_PROTECTION_STATUS' | 'RELOAD_DUE_TO_BACKOFF' | 'BACKOFF_DETECTED' | 'BACKOFF_POLICY' | 'BACKOFF_RESPONSE' | 'REQUEST_TIMEOUT'} SabrDebugMsgType */
 
 /**
  * @param {SabrDebugMsgType} messageType
@@ -107,7 +107,7 @@ function debugMessageEnabled(messageType) {
  */
 function logDebugMessage(messageType, details) {
   const androidDiagnostic = process.env.IS_ANDROID && (
-    messageType === 'BACKOFF_POLICY' || messageType === 'BACKOFF_DETECTED' ||
+    messageType === 'BACKOFF_POLICY' || messageType === 'BACKOFF_DETECTED' || messageType === 'BACKOFF_RESPONSE' ||
     messageType === 'RELOAD_DUE_TO_BACKOFF' || messageType === 'RELOAD_PLAYER_RESPONSE' ||
     messageType === 'REQUEST_TIMEOUT'
   )
@@ -129,6 +129,11 @@ function formatIdFromString(str) {
   }
 }
 
+// GoogleVideo 4 omitted zero values. GoogleVideo 5 encodes them unless absent.
+function omitZeroInt64(value) {
+  return value === '0' ? undefined : value
+}
+
 /**
  * @param {import('googlevideo/protos').FormatId} formatId
  * @param {shaka.extern.BufferedRange} buffered
@@ -143,10 +148,10 @@ function createBufferedRange(formatId, buffered, segmentIndex) {
 
   return {
     formatId,
-    startTimeMs: String(Math.round(buffered.start * 1000)),
-    durationMs: String(Math.round((buffered.end - buffered.start) * 1000)),
-    startSegmentIndex: segmentIndex.find(buffered.start),
-    endSegmentIndex: endSegmentIndex,
+    startTimeMs: omitZeroInt64(String(Math.round(buffered.start * 1000))),
+    durationMs: omitZeroInt64(String(Math.round((buffered.end - buffered.start) * 1000))),
+    startSegmentIndex: segmentIndex.find(buffered.start) || undefined,
+    endSegmentIndex: endSegmentIndex || undefined,
   }
 }
 
@@ -160,12 +165,10 @@ function createFullBufferRange(formatId) {
   return {
     formatId: formatId,
     durationMs: MAX_INT32_VALUE,
-    startTimeMs: '0',
     startSegmentIndex: parseInt(MAX_INT32_VALUE),
     endSegmentIndex: parseInt(MAX_INT32_VALUE),
     timeRange: {
       durationTicks: MAX_INT32_VALUE,
-      startTicks: '0',
       timescale: 1000
     }
   }
@@ -334,13 +337,14 @@ async function doRequest(
   let requestNumber
   let phase = 'wait'
   const { sabrStreamState } = currentState
-  const { operationId, track, isInit } = operationInputs
+  const { operationId, track, isInit, sequenceNumber } = operationInputs
   const timeoutMs = operationInputs.request.retryParameters.timeout
   const logRequest = (type, details) => logDebugMessage(type, {
     streamId: sabrStreamState.streamId,
     operationId,
     track,
     isInit,
+    sequenceNumber: isInit ? undefined : sequenceNumber,
     requestNumber,
     ...details,
   })
@@ -406,6 +410,7 @@ async function doRequest(
 
     const { itag, lastModified, xtags } = formatIdFromString(operationInputs.formatIdString)
     let mediaHeaderId
+    let backoffPolicyId
 
     const umpReader = new UmpReader({
       onPart: (type, data) => {
@@ -483,6 +488,7 @@ async function doRequest(
             const policyId = ++sabrStreamState.policyId
             const backoffMs = nextRequestPolicy?.backoffTimeMs || 0
             if (backoffMs > 0) {
+              backoffPolicyId = policyId
               logRequest('BACKOFF_POLICY', { policyId, backoffMs })
             }
             sabrStreamState.nextRequestPolicy = nextRequestPolicy
@@ -575,6 +581,9 @@ async function doRequest(
       if (!currentState.abortStatus.finished) {
         readObj = await reader.read()
       }
+    }
+    if (backoffPolicyId !== undefined) {
+      logRequest('BACKOFF_RESPONSE', { policyId: backoffPolicyId, matchedHeader: mediaHeaderId !== undefined, segmentComplete })
     }
   } catch (error) {
     if (currentState.abortStatus.cancelled) {
@@ -813,18 +822,16 @@ export function setupSabrScheme(sabrData, getPlayer, getManifest, playerWidth, p
     /** @type {VideoPlaybackAbrRequest} */
     const requestData = {
       clientAbrState: {
-        bandwidthEstimate: String(Math.round(player.getStats().estimatedBandwidth)),
-        timeSinceLastManualFormatSelectionMs: streamIsVideo ? '0' : undefined,
-        stickyResolution: resolution,
-        lastManualSelectedResolution: resolution,
-        playbackRate: player.getPlaybackRate(),
-        enabledTrackTypesBitfield: streamIsAudio ? 1 : 0,
-        drcEnabled,
-        enableVoiceBoost,
-        playerTimeMs,
-        clientViewportWidth: playerWidth.value,
-        clientViewportHeight: playerHeight.value,
-        clientViewportIsFlexible: false
+        bandwidthEstimate: omitZeroInt64(String(Math.round(player.getStats().estimatedBandwidth))),
+        stickyResolution: resolution || undefined,
+        lastManualSelectedResolution: resolution || undefined,
+        playbackRate: player.getPlaybackRate() || undefined,
+        enabledTrackTypesBitfield: streamIsAudio ? 1 : undefined,
+        drcEnabled: drcEnabled || undefined,
+        enableVoiceBoost: enableVoiceBoost || undefined,
+        playerTimeMs: omitZeroInt64(playerTimeMs),
+        clientViewportWidth: playerWidth.value || undefined,
+        clientViewportHeight: playerHeight.value || undefined,
       },
       selectedAudioFormatIds: [audioFormatId],
       selectedVideoFormatIds: [videoFormatId],

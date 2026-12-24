@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { NextRequestPolicy, SabrRedirect, UMPPartId, VideoPlaybackAbrRequest } from 'googlevideo/protos'
+import { BufferedRange, ClientAbrState, NextRequestPolicy, SabrRedirect, UMPPartId, VideoPlaybackAbrRequest } from 'googlevideo/protos'
 
 const shakaMock = `data:text/javascript,${encodeURIComponent(`
   export const networking = { registerScheme(_, handler) { this.handle = handler } }
@@ -41,12 +41,11 @@ const player = {
   getPlaybackRate: () => 1,
 }
 
-function setupTestStream() {
-  return setupSabrScheme({ url: 'https://example.test/sabr', poToken: '', ustreamerConfig: '', clientInfo: {} }, () => player, () => null, { value: 1920 }, { value: 1080 })
+function setupTestStream(testPlayer = player, manifest = null) {
+  return setupSabrScheme({ url: 'https://example.test/sabr', poToken: '', ustreamerConfig: '', clientInfo: {} }, () => testPlayer, () => manifest, { value: 1920 }, { value: 1080 })
 }
 
-function requestInitSegment() {
-  const uri = 'sabr:video?init&formatId=137-1-&resolution=1080'
+function requestSegment(uri = 'sabr:video?init&formatId=137-1-&resolution=1080') {
   return networking.handle(uri, { uris: [uri], retryParameters: {} }, 0, null, () => {}).promise
 }
 
@@ -58,10 +57,40 @@ test('SABR sends valid protobuf for adaptive video initialization', async (t) =>
   })
 
   setupTestStream()
-  await assert.rejects(requestInitSegment()) // No media in mock response.
+  await assert.rejects(requestSegment()) // No media in mock response.
   assert.deepEqual(sentRequest?.partialSegments, [])
   assert.deepEqual(sentRequest.selectedVideoFormatIds.map(({ itag }) => itag), [137])
   assert.deepEqual(sentRequest.selectedAudioFormatIds.map(({ itag }) => itag), [140])
+  // Reference bytes from GoogleVideo 4.1.1.
+  assert.equal(Buffer.from(ClientAbrState.encode(sentRequest.clientAbrState).finish()).toString('hex'), '8001b8089001800f9801b808a801b808b80180897a9d020000803f')
+})
+
+test('SABR preserves nonzero audio state and buffer values', async (t) => {
+  let sentRequest
+  t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+    sentRequest = VideoPlaybackAbrRequest.decode(body)
+    return new Response('')
+  })
+  const track = { active: true, audioRoles: ['main'], originalAudioId: '140-1-', originalVideoId: '137-1-' }
+  const segmentPositions = new Map([[0, 0], [2, 0], [4, 2], [6, 3]])
+  const segmentIndex = { find: time => segmentPositions.get(time) }
+  setupTestStream({
+    ...player,
+    getVariantTracks: () => [track],
+    getBufferedInfo: () => ({ audio: [{ start: 0, end: 2 }, { start: 4, end: 6 }], video: [{ start: 0, end: 2 }] }),
+  }, {
+    variants: [{ audio: { originalId: track.originalAudioId, segmentIndex }, video: { originalId: track.originalVideoId, segmentIndex } }],
+  })
+
+  await assert.rejects(requestSegment('sabr:audio?startTimeMs=2000&sq=2&formatId=140-1-&drc&vb'))
+  const hex = (codec, value) => Buffer.from(codec.encode(value).finish()).toString('hex')
+  // Reference bytes from GoogleVideo 4.1.1.
+  assert.equal(hex(ClientAbrState, sentRequest.clientAbrState), '9001800f9801b808b80180897ae001d00f9d020000803fc00201f00201e00401')
+  assert.deepEqual(sentRequest.bufferedRanges.map(range => hex(BufferedRange, range)), [
+    '0a05088c01100118d00f',
+    '0a05088c01100110a01f18d00f20022803',
+    '0a05088901100118ffffffff0720ffffffff0728ffffffff07320910ffffffff0718e807',
+  ])
 })
 
 test('SABR logs repeated waits on one policy and identifies reload reason', async (t) => {
@@ -80,12 +109,16 @@ test('SABR logs repeated waits on one policy and identifies reload reason', asyn
   const reload = t.mock.fn()
   setupTestStream().onReloadOnce(reload)
 
-  await assert.rejects(requestInitSegment())
+  await assert.rejects(requestSegment())
   const logs = warn.mock.calls.map(({ arguments: [line] }) => line)
   const entries = (event) => logs.filter(line => line.startsWith(`[SABR] ${event} `)).map(line => JSON.parse(line.split(' ').slice(2).join(' ')))
   const [received, ...morePolicies] = entries('BACKOFF_POLICY')
   assert.deepEqual(morePolicies, [])
   assert.equal(received?.requestNumber, 0)
+  const [response] = entries('BACKOFF_RESPONSE')
+  assert.equal(response?.policyId, received.policyId)
+  assert.equal(response.matchedHeader, false)
+  assert.equal(response.segmentComplete, false)
   const waits = entries('BACKOFF_DETECTED')
   assert.deepEqual(waits.map(wait => wait.policyId), Array(3).fill(received.policyId))
   assert.deepEqual(waits.map(wait => wait.waitNumber), [1, 2, 3])
