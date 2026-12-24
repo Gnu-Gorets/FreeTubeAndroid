@@ -667,6 +667,10 @@ export function getOriginalVideoLanguage(info) {
 const localVideoInfoCache = new Map()
 const LOCAL_VIDEO_INFO_CACHE_TTL_MS = 5 * 60 * 1000
 
+export function invalidateLocalVideoInfo(id) {
+  return localVideoInfoCache.delete(id)
+}
+
 export async function getLocalVideoInfo(id) {
   const now = Date.now()
   const cached = localVideoInfoCache.get(id)

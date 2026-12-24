@@ -19,6 +19,7 @@ import { deepCopy } from '../utils'
 
 const AbortableOperation = shaka.util.AbortableOperation
 const ShakaError = shaka.util.Error
+let nextStreamId = 0
 
 /**
  * @typedef OperationInputs
@@ -31,6 +32,8 @@ const ShakaError = shaka.util.Error
  * @property {string} formatIdString
  * @property {boolean} isInit
  * @property {number} sequenceNumber
+ * @property {number} operationId
+ * @property {string} track
  */
 /**
  * @typedef AbortStatus
@@ -64,6 +67,9 @@ const ShakaError = shaka.util.Error
  * @property {?NextRequestPolicy} nextRequestPolicy
  * @property {boolean} playerReloadRequested
  * @property {number} requestNumber
+ * @property {number} streamId
+ * @property {number} operationNumber
+ * @property {number} policyId
  */
 /**
  * @typedef TimeoutController
@@ -79,7 +85,7 @@ const ShakaError = shaka.util.Error
  * @property {() => void | undefined} cleanup
  */
 
-/** @typedef {'SABR_ERROR' | 'SABR_REDIRECT' | 'RELOAD_PLAYER_RESPONSE' | 'STREAM_PROTECTION_STATUS' | 'RELOAD_DUE_TO_BACKOFF' | 'RELOAD_DUE_TO_BACKOFF' | 'BACKOFF_DETECTED'} SabrDebugMsgType */
+/** @typedef {'SABR_ERROR' | 'SABR_REDIRECT' | 'RELOAD_PLAYER_RESPONSE' | 'STREAM_PROTECTION_STATUS' | 'RELOAD_DUE_TO_BACKOFF' | 'BACKOFF_DETECTED' | 'BACKOFF_POLICY' | 'REQUEST_TIMEOUT'} SabrDebugMsgType */
 
 /**
  * @param {SabrDebugMsgType} messageType
@@ -97,28 +103,16 @@ function debugMessageEnabled(messageType) {
 
 /**
  * @param {SabrDebugMsgType} messageType
- * @param {...any} args
+ * @param {object} details
  */
-function logDebugMessage(messageType, ...args) {
-  if (!debugMessageEnabled(messageType)) { return }
-
-  switch (messageType) {
-    case 'SABR_ERROR':
-    case 'SABR_REDIRECT':
-    case 'RELOAD_PLAYER_RESPONSE':
-    case 'STREAM_PROTECTION_STATUS':
-    case 'RELOAD_DUE_TO_BACKOFF': {
-      console.warn(...args)
-      break
-    }
-    case 'BACKOFF_DETECTED': {
-      // eslint-disable-next-line no-console
-      console.info(...args)
-      break
-    }
-    default: {
-      console.error(`logDebugMessage received with messageType: <${messageType}>`, ...args)
-    }
+function logDebugMessage(messageType, details) {
+  const androidDiagnostic = process.env.IS_ANDROID && (
+    messageType === 'BACKOFF_POLICY' || messageType === 'BACKOFF_DETECTED' ||
+    messageType === 'RELOAD_DUE_TO_BACKOFF' || messageType === 'RELOAD_PLAYER_RESPONSE' ||
+    messageType === 'REQUEST_TIMEOUT'
+  )
+  if (androidDiagnostic || debugMessageEnabled(messageType)) {
+    console.warn(`[SABR] ${messageType} ${JSON.stringify(details)}`)
   }
 }
 
@@ -337,6 +331,19 @@ async function doRequest(
 
   let invalidPoToken = false
   let error
+  let requestNumber
+  let phase = 'wait'
+  const { sabrStreamState } = currentState
+  const { operationId, track, isInit } = operationInputs
+  const timeoutMs = operationInputs.request.retryParameters.timeout
+  const logRequest = (type, details) => logDebugMessage(type, {
+    streamId: sabrStreamState.streamId,
+    operationId,
+    track,
+    isInit,
+    requestNumber,
+    ...details,
+  })
 
   if (currentState.sabrStreamState.playerReloadRequested) {
     // Multiple requests might be issued at the same time, other requests should abort themselves once reload requested
@@ -344,11 +351,11 @@ async function doRequest(
   }
 
   try {
-    let shouldReloadDueToBackoffLoop = false
-    if ((currentState.sabrStreamState.nextRequestPolicy?.backoffTimeMs || 0) > 0) {
-      logDebugMessage('BACKOFF_DETECTED', 'currentState.sabrStreamState.nextRequestPolicy?.backoffTimeMs > 0')
-      const currentBackoffTimeMs = currentState.sabrStreamState.nextRequestPolicy.backoffTimeMs
-      logDebugMessage('BACKOFF_DETECTED', 'currentBackoffTimeMs: ', currentBackoffTimeMs)
+    let reloadReason
+    const { policyId } = sabrStreamState
+    const currentBackoffTimeMs = sabrStreamState.nextRequestPolicy?.backoffTimeMs || 0
+    if (currentBackoffTimeMs > 0) {
+      logRequest('BACKOFF_DETECTED', { policyId, backoffMs: currentBackoffTimeMs, waitNumber: currentState.cumulativeBackOffRequested + 1 })
       currentState.eventEmitter.emit('backoff-requested', { backoffMs: currentBackoffTimeMs })
       // Wait but can be aborted
       await new Promise((resolve, reject) => {
@@ -369,22 +376,26 @@ async function doRequest(
 
       currentState.cumulativeBackOffTimeMs += currentBackoffTimeMs
       currentState.cumulativeBackOffRequested += 1
-      const timeoutMs = operationInputs.request.retryParameters.timeout
       // Detect infinite backoff loop by no. of times requested and cumulative time approaching timeout
       if (currentState.cumulativeBackOffRequested >= 3) {
-        logDebugMessage('RELOAD_DUE_TO_BACKOFF', 'shouldReloadDueToBackoffLoop, cumulativeBackOffRequested >= 3')
-        logDebugMessage('RELOAD_DUE_TO_BACKOFF', 'cumulativeBackOffRequested: ', currentState.cumulativeBackOffRequested)
-        shouldReloadDueToBackoffLoop = true
+        reloadReason = 'backoff_count_limit'
       } else if (timeoutMs > 0 && timeoutMs <= (currentState.cumulativeBackOffTimeMs + currentBackoffTimeMs)) {
-        logDebugMessage('RELOAD_DUE_TO_BACKOFF', 'shouldReloadDueToBackoffLoop, operationInputs.request.retryParameters.timeout exceeded')
-        logDebugMessage('RELOAD_DUE_TO_BACKOFF', 'operationInputs.request.retryParameters.timeout: ', timeoutMs)
-        logDebugMessage('RELOAD_DUE_TO_BACKOFF', 'currentState.cumulativeBackOffTimeMs: ', currentState.cumulativeBackOffTimeMs)
-        logDebugMessage('RELOAD_DUE_TO_BACKOFF', 'currentBackoffTimeMs: ', currentBackoffTimeMs)
-        logDebugMessage('RELOAD_DUE_TO_BACKOFF', 'currentState.cumulativeBackOffTimeMs + currentBackoffTimeMs: ', currentState.cumulativeBackOffTimeMs + currentBackoffTimeMs)
-        shouldReloadDueToBackoffLoop = true
+        reloadReason = 'backoff_budget_limit'
       }
     }
-    if (shouldReloadDueToBackoffLoop || currentState.cumulativeRetryDueToNextRequestPolicy >= 100) {
+    if (currentState.cumulativeRetryDueToNextRequestPolicy >= 100) {
+      reloadReason ??= 'policy_retry_limit'
+    }
+    if (reloadReason) {
+      logRequest('RELOAD_DUE_TO_BACKOFF', {
+        reason: reloadReason,
+        policyId,
+        timeoutMs,
+        backoffMs: currentBackoffTimeMs,
+        totalWaitMs: currentState.cumulativeBackOffTimeMs,
+        waitCount: currentState.cumulativeBackOffRequested,
+        policyRetries: currentState.cumulativeRetryDueToNextRequestPolicy,
+      })
       // Fire fake reload event due to detecting retry loop
       currentState.sabrStreamState.playerReloadRequested = true
       if (!currentState.abortController.signal.aborted) {
@@ -403,11 +414,11 @@ async function doRequest(
             const streamProtectionStatus = decodePart(data, StreamProtectionStatus)
             if (!streamProtectionStatus) break
 
-            if (streamProtectionStatus.status === 2) {
-              logDebugMessage('STREAM_PROTECTION_STATUS', `STREAM_PROTECTION_STATUS, status: ATTESTATION_PENDING, maxRetries: ${streamProtectionStatus.maxRetries}`)
+            const { status, maxRetries } = streamProtectionStatus
+            if (status === 2 || status === 3) {
+              logRequest('STREAM_PROTECTION_STATUS', { status, maxRetries })
             }
-            if (streamProtectionStatus.status === 3) {
-              logDebugMessage('STREAM_PROTECTION_STATUS', `STREAM_PROTECTION_STATUS, status: ATTESTATION_REQUIRED, maxRetries: ${streamProtectionStatus.maxRetries}`)
+            if (status === 3) {
               invalidPoToken = true
             }
             break
@@ -416,8 +427,8 @@ async function doRequest(
             const sabrError = decodePart(data, SabrError)
             if (!sabrError) break
 
-            error = `SABR Error: type: ${sabrError.type}, code: ${sabrError.code}`
-            logDebugMessage('SABR_ERROR', 'SABR_ERROR, sabrError: ', sabrError)
+            error = `SABR Error: code: ${sabrError.code}`
+            logRequest('SABR_ERROR', { code: sabrError.code })
             break
           }
           case UMPPartId.SABR_REDIRECT: {
@@ -425,7 +436,7 @@ async function doRequest(
             if (!sabrRedirect?.url) break
 
             currentState.sabrStreamState.sabrUrl = sabrRedirect.url
-            logDebugMessage('SABR_REDIRECT', 'SABR_REDIRECT, url: ', sabrRedirect.url)
+            logRequest('SABR_REDIRECT', {})
             shouldRetry = true
             break
           }
@@ -469,7 +480,12 @@ async function doRequest(
             shouldRetry = true
             shouldRetryDueToNextRequestPolicy = true
 
-            currentState.sabrStreamState.nextRequestPolicy = nextRequestPolicy
+            const policyId = ++sabrStreamState.policyId
+            const backoffMs = nextRequestPolicy?.backoffTimeMs || 0
+            if (backoffMs > 0) {
+              logRequest('BACKOFF_POLICY', { policyId, backoffMs })
+            }
+            sabrStreamState.nextRequestPolicy = nextRequestPolicy
             currentState.abrRequest.streamerContext.playbackCookie = nextRequestPolicy?.playbackCookie
 
             currentState.abrRequest.streamerContext.backoffTimeMs = nextRequestPolicy?.backoffTimeMs
@@ -525,7 +541,7 @@ async function doRequest(
             const reloadPlaybackContext = decodePart(data, ReloadPlaybackContext)
             if (!reloadPlaybackContext) break
 
-            logDebugMessage('RELOAD_PLAYER_RESPONSE', 'RELOAD_PLAYER_RESPONSE')
+            logRequest('RELOAD_PLAYER_RESPONSE', {})
             // Whole video cannot be played
             currentState.sabrStreamState.playerReloadRequested = true
             if (!currentState.abortController.signal.aborted) {
@@ -542,9 +558,12 @@ async function doRequest(
     })
 
     const sabrURL = new URL(currentState.sabrStreamState.sabrUrl)
-    sabrURL.searchParams.set('rn', String(currentState.sabrStreamState.requestNumber++))
+    requestNumber = sabrStreamState.requestNumber++
+    sabrURL.searchParams.set('rn', String(requestNumber))
+    phase = 'fetch'
     response = await fetch(sabrURL.toString(), currentState.requestInit)
 
+    phase = 'read'
     operationInputs.headersReceived({})
 
     const reader = response.body.getReader()
@@ -561,6 +580,7 @@ async function doRequest(
     if (currentState.abortStatus.cancelled) {
       throw createRecoverableNetworkError(ShakaError.Code.OPERATION_ABORTED, operationInputs.uri, operationInputs.requestType)
     } else if (currentState.abortStatus.timedOut) {
+      logRequest('REQUEST_TIMEOUT', { phase, timeoutMs })
       throw createRecoverableNetworkError(ShakaError.Code.TIMEOUT, operationInputs.uri, operationInputs.requestType)
     } else if (!currentState.abortStatus.finished) {
       throw createRecoverableNetworkError(ShakaError.Code.HTTP_ERROR, operationInputs.uri, error, operationInputs.requestType)
@@ -570,6 +590,7 @@ async function doRequest(
   if (currentState.abortStatus.cancelled) {
     throw createRecoverableNetworkError(ShakaError.Code.OPERATION_ABORTED, operationInputs.uri, operationInputs.requestType)
   } else if (currentState.abortStatus.timedOut) {
+    logRequest('REQUEST_TIMEOUT', { phase, timeoutMs })
     throw createRecoverableNetworkError(ShakaError.Code.TIMEOUT, operationInputs.uri, operationInputs.requestType)
   }
 
@@ -606,7 +627,7 @@ async function doRequest(
     try {
       body = VideoPlaybackAbrRequest.encode(currentState.abrRequest).finish()
     } catch (error) {
-      console.error('Invalid VideoPlaybackAbrRequest data', currentState.abrRequest)
+      console.error('[SABR] REQUEST_ENCODING_FAILED')
       throw error
     }
 
@@ -699,6 +720,9 @@ export function setupSabrScheme(sabrData, getPlayer, getManifest, playerWidth, p
   /** @type {SabrStreamState} */
   const sabrStreamState = {
     sabrUrl: sabrData.url,
+    streamId: ++nextStreamId,
+    operationNumber: 0,
+    policyId: 0,
     activeSabrContextTypes: new Set(),
     sabrContexts: new Map(),
     nextRequestPolicy: undefined,
@@ -825,7 +849,7 @@ export function setupSabrScheme(sabrData, getPlayer, getManifest, playerWidth, p
     try {
       body = VideoPlaybackAbrRequest.encode(requestData).finish()
     } catch (error) {
-      console.error('Invalid VideoPlaybackAbrRequest data', requestData)
+      console.error('[SABR] REQUEST_ENCODING_FAILED')
       throw error
     }
 
@@ -844,6 +868,8 @@ export function setupSabrScheme(sabrData, getPlayer, getManifest, playerWidth, p
       formatIdString,
       isInit,
       sequenceNumber,
+      operationId: ++sabrStreamState.operationNumber,
+      track: streamIsAudio ? 'audio' : 'video',
     }
 
     const abortController = new AbortController()

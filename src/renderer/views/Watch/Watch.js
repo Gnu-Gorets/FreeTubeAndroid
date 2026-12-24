@@ -29,6 +29,7 @@ import {
 } from '../../helpers/utils'
 import {
   getLocalVideoInfo,
+  invalidateLocalVideoInfo,
   getOriginalVideoLanguage,
   mapLocalLegacyFormat,
   parseLocalSubscriberCount,
@@ -2379,6 +2380,11 @@ export default defineComponent({
     }, 1000),
 
     async onSabrReloadRequested() {
+      // Saving progress can trigger a route reload.
+      const cacheHit = invalidateLocalVideoInfo(this.videoId)
+      if (process.env.IS_ANDROID) {
+        console.warn(`[SABR] VIDEO_INFO_INVALIDATED ${JSON.stringify({ cacheHit })}`)
+      }
       showToast('Reloading player according to SABR request')
       await this.saveWatchProgressForReload()
       await this.reloadView()
