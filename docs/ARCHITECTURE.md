@@ -38,7 +38,7 @@ Use `src/main/` for privileged desktop operations. Expose new renderer capabilit
 
 ### Android
 
-`MainActivity.kt` creates `WebView`, loads `file:///android_asset/index.html`, and installs `AndroidBridge` as JavaScript interface named `Android`. Kotlin layer handles Android capabilities such as file pickers, media controls, notifications, screen state, and WebView helpers.
+`MainActivity.kt` creates `WebView`, loads `file:///android_asset/index.html`, and installs `AndroidBridge` as JavaScript interface named `Android`. Before bridge initialization, it replaces the WebView's mobile User-Agent markers with Linux desktop markers. YouTube's mobile User-Agent triggered repeated SABR player reloads; the desktop-style User-Agent stopped the loop. Kotlin layer handles Android capabilities such as file pickers, media controls, notifications, screen state, and WebView helpers.
 
 `CaptionTransport` intercepts only HTTPS GET requests to `www.youtube.com/api/timedtext`. On Android, NewPipe Extractor selects TTML track and bounded OkHttp downloader fetches it without cookies or authorization. Redirects are refused; HTTP errors remain errors. Configured proxies keep WebView transport because native HTTP does not inherit WebView proxy overrides.
 
