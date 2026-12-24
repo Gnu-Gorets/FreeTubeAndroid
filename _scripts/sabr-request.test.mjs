@@ -127,6 +127,10 @@ test('SABR logs repeated waits on one policy and identifies reload reason', asyn
   const [response] = entries('BACKOFF_RESPONSE')
   assert.equal(response?.policyId, received.policyId)
   assert.equal(response.mediaHeaderCount, 0)
+  assert.equal(response.httpStatus, 200)
+  assert.equal(response.responseBytes, policy.length + 2)
+  assert.deepEqual(response.partCounts, { NEXT_REQUEST_POLICY: 1 })
+  assert.equal(response.unreadBytesAtEof, 0)
   assert.deepEqual(response.headerRejections, [])
   assert.equal(response.termination, 'eof')
   assert.equal(response.matchedHeader, false)
@@ -189,8 +193,36 @@ test('SABR diagnostics distinguish rejected headers from complete segments', asy
       }
       assert.equal(response.matchedHeader, complete)
       assert.equal(response.segmentComplete, complete)
+      if (complete) {
+        assert.deepEqual(response.partCounts, { NEXT_REQUEST_POLICY: 1, MEDIA_HEADER: 2, MEDIA: 1, MEDIA_END: 1 })
+        assert.equal(response.unreadBytesAtEof, null)
+      }
     })
   }
+})
+
+test('SABR reports bytes left in truncated UMP frame at EOF', async (t) => {
+  sessionStorage.setItem('sabrDebugMessageTypes', 'BACKOFF_RESPONSE')
+  t.after(() => sessionStorage.removeItem('sabrDebugMessageTypes'))
+  const warn = t.mock.method(console, 'warn', () => {})
+  const policy = umpPart(UMPPartId.NEXT_REQUEST_POLICY, NextRequestPolicy.encode({ backoffTimeMs: 1 }).finish())
+  const header = umpPart(UMPPartId.MEDIA_HEADER, MediaHeader.encode({
+    headerId: 0,
+    segmentNum: 2,
+    formatId: { itag: 137, lastModified: '1' },
+  }).finish()).slice(0, -1)
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (new URL(url).searchParams.get('rn') !== '0') return new Response('')
+    return new Response(Uint8Array.of(...policy, ...header))
+  })
+  setupTestStream()
+  await assert.rejects(requestSegment('sabr:video?startTimeMs=2000&sq=2&formatId=137-1-&resolution=1080'))
+  const [response] = sabrLogEntries(warn, 'BACKOFF_RESPONSE')
+  assert.equal(response?.termination, 'eof')
+  assert.equal(response.mediaHeaderCount, 0)
+  assert.equal(response.responseBytes, policy.length + header.length)
+  assert.deepEqual(response.partCounts, { NEXT_REQUEST_POLICY: 1 })
+  assert.equal(response.unreadBytesAtEof, header.length)
 })
 
 test('SABR reload refreshes only current video before saving progress', async () => {

@@ -330,6 +330,9 @@ async function doRequest(
   const responseDataChunks = []
   let segmentComplete = false
   let responseEnded = false
+  let responseBytes = 0
+  let unreadBytesAtEof = null
+  const partCounts = Object.create(null)
   let mediaHeaderId
   let mediaHeaderCount = 0
   let backoffPolicyId
@@ -417,6 +420,8 @@ async function doRequest(
 
     const umpReader = new UmpReader({
       onPart: (type, data) => {
+        const partName = UMPPartId[type] ?? 'other'
+        partCounts[partName] = (partCounts[partName] ?? 0) + 1
         switch (type) {
           case UMPPartId.STREAM_PROTECTION_STATUS: {
             const streamProtectionStatus = decodePart(data, StreamProtectionStatus)
@@ -587,6 +592,7 @@ async function doRequest(
     let readObj = await reader.read()
 
     while (!readObj.done && !currentState.abortStatus.finished) {
+      responseBytes += readObj.value.byteLength
       await umpReader.feed(readObj.value)
 
       if (!currentState.abortStatus.finished) {
@@ -594,6 +600,11 @@ async function doRequest(
       }
     }
     responseEnded = readObj.done
+    if (responseEnded) {
+      // GoogleVideo 5.2 has no EOF check. Inspect its buffer for diagnostics only.
+      const unreadBytes = umpReader.compositeBuffer?.totalLength
+      unreadBytesAtEof = Number.isSafeInteger(unreadBytes) && unreadBytes >= 0 ? unreadBytes : null
+    }
   } catch (error) {
     if (currentState.abortStatus.cancelled) {
       throw createRecoverableNetworkError(ShakaError.Code.OPERATION_ABORTED, operationInputs.uri, operationInputs.requestType)
@@ -607,6 +618,10 @@ async function doRequest(
     if (backoffPolicyId !== undefined || headerRejections.has('missing_format_id')) {
       logRequest(backoffPolicyId !== undefined ? 'BACKOFF_RESPONSE' : 'MEDIA_HEADER_INVALID', {
         policyId: backoffPolicyId,
+        httpStatus: response?.status,
+        responseBytes,
+        partCounts,
+        unreadBytesAtEof,
         mediaHeaderCount,
         headerRejections: [...headerRejections],
         termination: segmentComplete ? 'segment_complete' : responseEnded ? 'eof' : 'interrupted',
