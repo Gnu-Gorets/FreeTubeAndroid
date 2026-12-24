@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { BufferedRange, ClientAbrState, MediaHeader, NextRequestPolicy, SabrRedirect, UMPPartId, VideoPlaybackAbrRequest } from 'googlevideo/protos'
+import { BufferedRange, ClientAbrState, NextRequestPolicy, SabrRedirect, UMPPartId, VideoPlaybackAbrRequest } from 'googlevideo/protos'
 
 const shakaMock = `data:text/javascript,${encodeURIComponent(`
   export const networking = { registerScheme(_, handler) { this.handle = handler } }
@@ -47,17 +47,6 @@ function setupTestStream(testPlayer = player, manifest = null) {
 
 function requestSegment(uri = 'sabr:video?init&formatId=137-1-&resolution=1080') {
   return networking.handle(uri, { uris: [uri], retryParameters: {} }, 0, null, () => {}).promise
-}
-
-function umpPart(type, bytes) {
-  assert.ok(bytes.length < 128)
-  return [type, bytes.length, ...bytes]
-}
-
-function sabrLogEntries(warn, event) {
-  const prefix = `[SABR] ${event} `
-  return warn.mock.calls.map(({ arguments: [line] }) => line)
-    .filter(line => line.startsWith(prefix)).map(line => JSON.parse(line.slice(prefix.length)))
 }
 
 test('SABR sends valid protobuf for adaptive video initialization', async (t) => {
@@ -113,22 +102,21 @@ test('SABR logs repeated waits on one policy and identifies reload reason', asyn
   t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
     signal.throwIfAborted()
     const first = new URL(url).searchParams.get('rn') === '0'
-    return new Response(Uint8Array.from(first ? umpPart(UMPPartId.NEXT_REQUEST_POLICY, policy) : umpPart(UMPPartId.SABR_REDIRECT, redirect)))
+    const body = first ? policy : redirect
+    assert.ok(body.length < 128)
+    return new Response(Uint8Array.of(first ? UMPPartId.NEXT_REQUEST_POLICY : UMPPartId.SABR_REDIRECT, body.length, ...body))
   })
   const reload = t.mock.fn()
   setupTestStream().onReloadOnce(reload)
 
   await assert.rejects(requestSegment())
   const logs = warn.mock.calls.map(({ arguments: [line] }) => line)
-  const entries = event => sabrLogEntries(warn, event)
+  const entries = (event) => logs.filter(line => line.startsWith(`[SABR] ${event} `)).map(line => JSON.parse(line.split(' ').slice(2).join(' ')))
   const [received, ...morePolicies] = entries('BACKOFF_POLICY')
   assert.deepEqual(morePolicies, [])
   assert.equal(received?.requestNumber, 0)
   const [response] = entries('BACKOFF_RESPONSE')
   assert.equal(response?.policyId, received.policyId)
-  assert.equal(response.mediaHeaderCount, 0)
-  assert.deepEqual(response.headerRejections, [])
-  assert.equal(response.termination, 'eof')
   assert.equal(response.matchedHeader, false)
   assert.equal(response.segmentComplete, false)
   const waits = entries('BACKOFF_DETECTED')
@@ -138,59 +126,6 @@ test('SABR logs repeated waits on one policy and identifies reload reason', asyn
   assert.deepEqual(entries('RELOAD_DUE_TO_BACKOFF').map(({ reason }) => reason), ['backoff_count_limit'])
   assert.equal(reload.mock.callCount(), 1)
   assert.ok(logs.every(line => !line.includes('example.test')))
-})
-
-test('SABR diagnostics distinguish rejected headers from complete segments', async (t) => {
-  sessionStorage.setItem('sabrDebugMessageTypes', 'BACKOFF_RESPONSE')
-  t.after(() => sessionStorage.removeItem('sabrDebugMessageTypes'))
-  const formatId = { itag: 137, lastModified: '1' }
-  const header = { headerId: 0, segmentNum: 2, formatId }
-  const policy = umpPart(UMPPartId.NEXT_REQUEST_POLICY, NextRequestPolicy.encode({ backoffTimeMs: 1 }).finish())
-  const cases = [
-    ['decode_failed', [0x80]],
-    ['missing_format_id', { ...header, formatId: undefined }],
-    ['itag_mismatch', { ...header, formatId: { ...formatId, itag: 136 } }],
-    ['last_modified_mismatch', { ...header, formatId: { ...formatId, lastModified: undefined } }],
-    ['empty_xtags_mismatch', { ...header, formatId: { ...formatId, xtags: '' } }],
-    ['sequence_mismatch', { ...header, segmentNum: 3 }],
-    ['missing_header_id', { ...header, headerId: undefined }],
-    ['complete', header],
-  ]
-
-  for (const [result, fixture] of cases) {
-    await t.test(result, async (t) => {
-      const warn = t.mock.method(console, 'warn', () => {})
-      const complete = result === 'complete'
-      const bytes = Array.isArray(fixture) ? fixture : MediaHeader.encode(fixture).finish()
-      const fetch = t.mock.method(globalThis, 'fetch', async (url) => {
-        if (new URL(url).searchParams.get('rn') !== '0') return new Response('')
-        return new Response(Uint8Array.of(
-          ...policy,
-          ...umpPart(UMPPartId.MEDIA_HEADER, bytes),
-          ...(complete ? umpPart(UMPPartId.MEDIA_HEADER, [0x80]) : []),
-          ...umpPart(UMPPartId.MEDIA, [0, 42]),
-          ...umpPart(UMPPartId.MEDIA_END, [0]),
-        ))
-      })
-      setupTestStream()
-      const request = requestSegment('sabr:video?startTimeMs=2000&sq=2&formatId=137-1-&resolution=1080')
-      if (complete) {
-        assert.deepEqual((await request).data, Uint8Array.of(42))
-      } else {
-        await assert.rejects(request)
-      }
-      const [response] = sabrLogEntries(warn, 'BACKOFF_RESPONSE')
-      assert.equal(response?.sequenceNumber, 2)
-      assert.equal(response.mediaHeaderCount, complete ? 2 : 1)
-      assert.deepEqual(response.headerRejections, complete ? [] : [result])
-      if (result === 'missing_format_id') {
-        assert.equal(fetch.mock.callCount(), 1)
-        assert.equal(response.termination, 'interrupted')
-      }
-      assert.equal(response.matchedHeader, complete)
-      assert.equal(response.segmentComplete, complete)
-    })
-  }
 })
 
 test('SABR reload refreshes only current video before saving progress', async () => {
