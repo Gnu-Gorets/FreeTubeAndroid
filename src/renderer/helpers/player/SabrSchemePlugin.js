@@ -331,7 +331,6 @@ async function doRequest(
   let segmentComplete = false
   let responseEnded = false
   let responseBytes = 0
-  let protectionStatus
   let unreadBytesAtEof = null
   const partCounts = Object.create(null)
   let mediaHeaderId
@@ -429,7 +428,6 @@ async function doRequest(
             if (!streamProtectionStatus) break
 
             const { status, maxRetries } = streamProtectionStatus
-            protectionStatus = status
             if (status === 2 || status === 3) {
               logRequest('STREAM_PROTECTION_STATUS', { status, maxRetries })
             }
@@ -621,7 +619,6 @@ async function doRequest(
       logRequest(backoffPolicyId !== undefined ? 'BACKOFF_RESPONSE' : 'MEDIA_HEADER_INVALID', {
         policyId: backoffPolicyId,
         httpStatus: response?.status,
-        protectionStatus,
         responseBytes,
         partCounts,
         unreadBytesAtEof,

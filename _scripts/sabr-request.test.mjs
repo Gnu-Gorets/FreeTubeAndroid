@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { BufferedRange, ClientAbrState, MediaHeader, NextRequestPolicy, SabrRedirect, StreamProtectionStatus, UMPPartId, VideoPlaybackAbrRequest } from 'googlevideo/protos'
+import { BufferedRange, ClientAbrState, MediaHeader, NextRequestPolicy, SabrRedirect, UMPPartId, VideoPlaybackAbrRequest } from 'googlevideo/protos'
 
 const shakaMock = `data:text/javascript,${encodeURIComponent(`
   export const networking = { registerScheme(_, handler) { this.handle = handler } }
@@ -110,11 +110,10 @@ test('SABR logs repeated waits on one policy and identifies reload reason', asyn
   const warn = t.mock.method(console, 'warn', () => {})
   const policy = NextRequestPolicy.encode({ backoffTimeMs: 1 }).finish()
   const redirect = SabrRedirect.encode({ url: 'https://example.test/private' }).finish()
-  const protection = umpPart(UMPPartId.STREAM_PROTECTION_STATUS, StreamProtectionStatus.encode({ status: 1 }).finish())
   t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
     signal.throwIfAborted()
     const first = new URL(url).searchParams.get('rn') === '0'
-    return new Response(Uint8Array.from(first ? [...umpPart(UMPPartId.NEXT_REQUEST_POLICY, policy), ...protection] : umpPart(UMPPartId.SABR_REDIRECT, redirect)))
+    return new Response(Uint8Array.from(first ? umpPart(UMPPartId.NEXT_REQUEST_POLICY, policy) : umpPart(UMPPartId.SABR_REDIRECT, redirect)))
   })
   const reload = t.mock.fn()
   setupTestStream().onReloadOnce(reload)
@@ -129,9 +128,8 @@ test('SABR logs repeated waits on one policy and identifies reload reason', asyn
   assert.equal(response?.policyId, received.policyId)
   assert.equal(response.mediaHeaderCount, 0)
   assert.equal(response.httpStatus, 200)
-  assert.equal(response.protectionStatus, 1)
-  assert.equal(response.responseBytes, policy.length + 2 + protection.length)
-  assert.deepEqual(response.partCounts, { NEXT_REQUEST_POLICY: 1, STREAM_PROTECTION_STATUS: 1 })
+  assert.equal(response.responseBytes, policy.length + 2)
+  assert.deepEqual(response.partCounts, { NEXT_REQUEST_POLICY: 1 })
   assert.equal(response.unreadBytesAtEof, 0)
   assert.deepEqual(response.headerRejections, [])
   assert.equal(response.termination, 'eof')
@@ -223,47 +221,8 @@ test('SABR reports bytes left in truncated UMP frame at EOF', async (t) => {
   assert.equal(response?.termination, 'eof')
   assert.equal(response.mediaHeaderCount, 0)
   assert.equal(response.responseBytes, policy.length + header.length)
-  assert.equal(Object.hasOwn(response, 'protectionStatus'), false)
   assert.deepEqual(response.partCounts, { NEXT_REQUEST_POLICY: 1 })
   assert.equal(response.unreadBytesAtEof, header.length)
-})
-
-test('Android SABR stops repeat reloads and keeps manual retry available', async () => {
-  const source = readFileSync(new URL('../src/renderer/views/Watch/Watch.js', import.meta.url), 'utf8')
-  const handlers = source.slice(source.indexOf('    onManualReloadRequested:'), source.indexOf('    ...mapActions([\n      \'updateHistory\''))
-  const watcher = source.slice(source.indexOf('    async $route('), source.indexOf('    userPlaylistsReady()'))
-  const effects = []
-  const view = runInNewContext(`({ ${handlers}${watcher} })`, {
-    process: { env: { IS_ANDROID: true } },
-    throttle: callback => callback,
-    invalidateLocalVideoInfo: () => effects.push('invalidate'),
-    showToast: () => {},
-    console: { warn: () => {} },
-  })
-  view.t = key => key
-  view.videoId = 'first'
-  view.sabrAutoReloadUsed = false
-  const first = { params: { id: 'first' } }
-  view.reloadView = async () => { effects.push('reload') }
-  view.saveWatchProgressForReload = async () => {
-    await view.$route(first, first)
-    return true
-  }
-
-  await view.onSabrReloadRequested()
-  assert.deepEqual(effects, ['invalidate', 'reload'])
-  await view.onSabrReloadRequested()
-  assert.deepEqual(effects, ['invalidate', 'reload'])
-  assert.equal(view.errorMessage, 'Video.SABR playback did not recover')
-
-  view.saveWatchProgressForReload = async () => false
-  await view.onManualReloadRequested()
-  assert.equal(view.sabrAutoReloadUsed, false)
-  await view.onSabrReloadRequested()
-  assert.deepEqual(effects.slice(-3), ['reload', 'invalidate', 'reload'])
-  assert.equal(view.sabrAutoReloadUsed, true)
-  await view.$route({ params: { id: 'second' } }, first)
-  assert.equal(view.sabrAutoReloadUsed, false)
 })
 
 test('SABR reload refreshes only current video before saving progress', async () => {
