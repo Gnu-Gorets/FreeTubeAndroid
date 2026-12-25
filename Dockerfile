@@ -24,7 +24,8 @@ RUN apt-get update \
     && rm /tmp/android-commandline-tools.zip \
     && bash -o pipefail -c 'yes | sdkmanager --licenses >/dev/null; status=$?; test "$status" -eq 0 -o "$status" -eq 141' \
     && sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
-    && npm install --global pnpm@12.3.4 \
+    && corepack enable pnpm \
+    && corepack prepare pnpm@12.3.4 --activate \
     && pnpm config set store-dir /pnpm/store \
     && rm -rf /root/.npm
 
