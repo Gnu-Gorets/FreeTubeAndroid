@@ -930,6 +930,7 @@ class MainActivity : Activity() {
         )
     }
 
+    @Deprecated("Use OnBackPressedDispatcher instead")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (webView.canGoBack()) {
