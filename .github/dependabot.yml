@@ -1,5 +1,13 @@
 version: 2
 updates:
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "PR: waiting for review"
+      - "PR: dependencies"
+    open-pull-requests-limit: 15
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
