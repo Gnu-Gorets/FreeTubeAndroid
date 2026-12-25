@@ -208,6 +208,9 @@ const config = {
     }),
   ],
   resolve: {
+    fallback: {
+      stream: false
+    },
     alias: {
       DB_HANDLERS_ELECTRON_RENDERER_OR_WEB$: path.resolve(__dirname, '../src/datastores/handlers/web.js'),
       android: path.resolve(__dirname, '../src/renderer/helpers/android/web.js'),
