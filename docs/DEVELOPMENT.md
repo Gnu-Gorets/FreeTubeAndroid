@@ -160,6 +160,10 @@ Do not start this profile directly on older Docker engines. These versions do no
 
 This route uses third-party image `budtmo/docker-android:emulator_14.0_v3.9.1-p3`, which attempts to change owner of its `/dev/kvm` node. Runner checks host node properties before smoke and at exit. Run only where this is acceptable. Emulator smoke does not replace physical-device validation or cover Android 16 behavior.
 
+### GitHub Actions smoke
+
+`Android Smoke` runs this Compose smoke for pull requests into `development` and pushes to `development`, including merges. Download `android-smoke` from workflow run for screenshots and logs, including after test failures. These checks do not exercise SABR playback.
+
 ## Android manual test recording
 
 Record manual tests at 720p/15 fps and press Ctrl-C when finished:

@@ -1,0 +1,46 @@
+---
+name: Android Smoke
+
+'on':
+  pull_request:
+    branches:
+      - development
+  push:
+    branches:
+      - development
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Android Compose smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Run Android smoke checks
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          mkdir -p tmp/android-smoke
+          {
+            df -h . /var/lib/docker
+            docker version
+            docker compose version
+            adb version
+            stat -Lc '%A %U:%G %n' /dev/kvm
+            _scripts/android-emulator-smoke.sh
+          } 2>&1 | tee tmp/android-smoke/runner.log
+
+      - name: Upload smoke artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: android-smoke
+          path: tmp/android-smoke/
+          retention-days: 7
