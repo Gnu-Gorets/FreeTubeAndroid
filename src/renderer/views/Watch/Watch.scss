@@ -133,6 +133,35 @@
         }
       }
     }
+
+    .videoAreaMargin:fullscreen {
+      position: relative;
+      block-size: 100%;
+      inline-size: 100%;
+      margin: 0;
+      overflow: hidden;
+
+      .videoLoadingOverlay {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        block-size: 100%;
+        background-color: #000;
+      }
+
+      .videoPlayer {
+        block-size: 100%;
+        inline-size: 100%;
+        max-inline-size: none;
+
+        :deep(.player) {
+          block-size: 100%;
+          inline-size: 100%;
+          object-fit: contain;
+          touch-action: none;
+        }
+      }
+    }
   }
 
   .watchVideo {

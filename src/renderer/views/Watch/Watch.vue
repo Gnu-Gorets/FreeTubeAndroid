@@ -7,15 +7,16 @@
       noSidebar: !theatrePossible
     }"
   >
-    <ft-loader
-      v-if="isLoading"
-      :fullscreen="true"
-    />
     <div
       v-if="(isFamilyFriendly || !showFamilyFriendlyOnly)"
       class="videoArea"
     >
       <div class="videoAreaMargin">
+        <ft-loader
+          v-if="isLoading || (!videoPlaybackReady && !isUpcoming && !errorMessage)"
+          class="videoLoadingOverlay"
+          :fullscreen="true"
+        />
         <ft-shaka-video-player
           v-if="!isLoading && (!isUpcoming || playabilityStatus === 'OK') && !errorMessage"
           ref="player"
@@ -50,6 +51,7 @@
           class="videoPlayer"
           @error="handlePlayerError"
           @loaded="handleVideoLoaded"
+          @frame-ready="handleVideoFrameReady"
           @play="handleDownloadedPlaybackStarted"
           @timeupdate="updateCurrentChapter"
           @ended="handleVideoEnded"
