@@ -135,7 +135,7 @@ docker compose run --rm android-build bash -lc \
 adb_port_is_bound || fail 'Could not verify ADB port binding after build'
 wait_for_avd yes
 
-for check in preflight cold-start settings-sort reload downloads-toggle; do
+for check in preflight cold-start settings-sort reload downloads-toggle webview-ua; do
   adb_port_is_bound || fail 'Could not verify ADB port binding before smoke check'
   booted || fail 'Smoke AVD is no longer booted or connected'
   [[ $(adb_avd shell am get-current-user) == 0 ]] || fail 'Smoke AVD must use Android user 0'

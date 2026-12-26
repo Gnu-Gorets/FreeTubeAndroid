@@ -39,7 +39,7 @@ Options:
   --serial SERIAL       adb device serial
   --apk PATH            debug APK path
   --suite NAME          unlocked, locked, all (default: all)
-  --test NAME           one test: preflight, cold-start, search, reload, playback, controls,
+  --test NAME           one test: preflight, cold-start, webview-ua, search, reload, playback, controls,
                         lock-screen, audio-focus, persistence, cleanup, recovery,
                         locked-state, locked-notification, locked-session,
                         export, data-directory-cancel,
@@ -398,16 +398,16 @@ fullscreen_fit_screen() {
 }
 
 run_web_smoke_action() {
-  local action="$1" query="${2:-}" result="" marker shell_query request_id
+  local action="$1" query="${2:-}" result="" request_id="" marker shell_query
   local -a extra=()
   marker="SMOKE_${action^^}_TEST:"
-  if [[ "$action" == reload ]]; then
+  if [[ "$action" == reload || "$action" == webview_ua ]]; then
     request_id="$BASHPID-$RANDOM-$RANDOM"
     extra=(--es smoke_request_id "$request_id")
     marker+="$request_id:"
   fi
   printf -v shell_query '%q' "$query"
-  adb_shell am start -a io.freetubeapp.freetubeandroid.TEST_SMOKE_ACTION \
+  adb_shell am start --user 0 -a io.freetubeapp.freetubeandroid.TEST_SMOKE_ACTION \
     --es action "$action" --es query "$shell_query" "${extra[@]}" -n "$ACTIVITY" >/dev/null 2>&1 || return 1
   [[ "$action" == "fullscreen" ]] && adb_shell input keyevent KEYCODE_F
   for _ in $(seq 1 "$TIMEOUT"); do
@@ -415,7 +415,7 @@ run_web_smoke_action() {
     [[ -n "$result" ]] && break
     sleep 1
   done
-  if [[ "$action" == reload ]]; then
+  if [[ -n "$request_id" ]]; then
     echo "${result:-${marker}TIMEOUT}"
     [[ "${result##*"$marker"}" == PASS ]]
     return
@@ -747,6 +747,11 @@ reload() {
   no_native_crash
 }
 
+webview_ua() {
+  start_app || return 1
+  run_web_smoke_action webview_ua
+}
+
 long_press() {
   clean_logs
   media_session | grep -q 'state=PlaybackState {state=PLAYING' || {
@@ -1019,6 +1024,7 @@ case "$TEST" in
     ;;
   preflight) run_test preflight preflight ;;
   cold-start) run_test cold-start cold_start ;;
+  webview-ua) run_test webview-ua webview_ua ;;
   search) run_test search search ;;
   reload) run_test reload reload ;;
   playback) run_test playback playback ;;

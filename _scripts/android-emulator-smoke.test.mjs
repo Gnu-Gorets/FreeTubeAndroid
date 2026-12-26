@@ -10,7 +10,7 @@ const serial = '127.0.0.1:15555'
 const cid = 'a'.repeat(64)
 const buildCommand = 'docker compose run --rm android-build '
 const apk = 'android/app/build/outputs/apk/debug/app-debug.apk'
-const smoke = ['preflight', 'cold-start', 'settings-sort', 'reload', 'downloads-toggle']
+const smoke = ['preflight', 'cold-start', 'settings-sort', 'reload', 'downloads-toggle', 'webview-ua']
   .map(check => `android-smoke-test.sh --serial ${serial} --apk ${apk} --test ${check}`)
 
 const stub = `#!/usr/bin/env bash

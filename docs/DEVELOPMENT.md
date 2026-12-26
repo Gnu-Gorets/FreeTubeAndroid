@@ -154,7 +154,7 @@ On Linux x86_64 with local Docker Engine 28.0.0 or newer, Docker Compose, GNU `t
 _scripts/android-emulator-smoke.sh
 ```
 
-This starts disposable Android 14 from Compose profile `android-smoke` with ADB on `127.0.0.1:15555`, builds debug APK in Docker, and runs `preflight`, `cold-start`, `settings-sort`, `reload`, and `downloads-toggle`. It stops at first failure, removes its container, and keeps artifacts in `tmp/android-smoke/`. These UI checks do not require access to remote services. `cold-start` checks for native crashes and fails if screenshot capture fails or produces no data. Check `cold-start.png` for rendered FreeTube UI. No Android Studio or physical phone is used by this command.
+This starts disposable Android 14 from Compose profile `android-smoke` with ADB on `127.0.0.1:15555`, builds debug APK in Docker, and runs `preflight`, `cold-start`, `settings-sort`, `reload`, `downloads-toggle`, and `webview-ua`. It stops at first failure, removes its container, and keeps artifacts in `tmp/android-smoke/`. These UI checks do not require access to remote services. `cold-start` checks for native crashes and fails if screenshot capture fails or produces no data. Check `cold-start.png` for rendered FreeTube UI. No Android Studio or physical phone is used by this command.
 
 Do not start this profile directly on older Docker engines. These versions do not guarantee loopback port isolation.
 
@@ -162,7 +162,7 @@ This route uses third-party image `budtmo/docker-android:emulator_14.0_v3.9.1-p3
 
 ### GitHub Actions smoke
 
-`Android Smoke` runs this Compose smoke for pull requests into `development` and pushes to `development`, including merges. Download `android-smoke` from workflow run for screenshots and logs, including after test failures. These checks do not exercise SABR playback.
+`Android Smoke` runs this Compose smoke for pull requests into `development` and pushes to `development`, including merges. Download `android-smoke` from workflow run for screenshots and logs, including after test failures. `webview-ua` checks that Android WebView reports desktop Linux User-Agent without Android or Mobile markers. This protects SABR User-Agent workaround without testing live playback.
 
 ## Android manual test recording
 
