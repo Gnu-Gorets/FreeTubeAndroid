@@ -10,7 +10,7 @@ const serial = '127.0.0.1:15555'
 const cid = 'a'.repeat(64)
 const buildCommand = 'docker compose run --rm android-build '
 const apk = 'android/app/build/outputs/apk/debug/app-debug.apk'
-const smoke = ['preflight', 'cold-start', 'settings-sort', 'reload', 'downloads-toggle']
+const smoke = ['preflight', 'cold-start', 'settings-sort', 'reload', 'downloads-toggle', 'webview-ua']
   .map(check => `android-smoke-test.sh --serial ${serial} --apk ${apk} --test ${check}`)
 
 const stub = `#!/usr/bin/env bash
@@ -48,10 +48,18 @@ case "$name $*" in
     esac
     ;;
   'docker container ls --all --no-trunc --quiet --filter label=io.freetubeapp.freetubeandroid.smoke-run='*)
+    if [[ -f $MOCK_LOG.removing ]]; then
+      if [[ $MODE == cleanup-lookup-fail ]]; then exit 124; fi
+      if [[ -f $MOCK_LOG.rechecked ]]; then rm "$MOCK_LOG.owner"; fi
+      touch "$MOCK_LOG.rechecked"
+    fi
     if [[ -f $MOCK_LOG.owner && $7 == "$(<"$MOCK_LOG.owner")" ]]; then echo '${cid}'; fi
     ;;
   'docker rm -f ${cid}')
-    [[ $MODE != cleanup-timeout ]] || exit 124
+    case "$MODE" in
+      cleanup-timeout) exit 124 ;;
+      cleanup-delayed|cleanup-lookup-fail) touch "$MOCK_LOG.removing"; exit 1 ;;
+    esac
     rm "$MOCK_LOG.owner"
     ;;
   'docker port ${cid} 5555/tcp')
@@ -209,9 +217,23 @@ test('does not trust port output from failed Docker command', t => {
 test('reports failed cleanup after successful smoke checks', t => {
   const { result, calls, checks } = run(t, 'cleanup-timeout')
   assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /Docker removal failed \(exit 124\)/)
   assert.match(result.stderr, /Could not clean up AVD with label io\.freetubeapp\.freetubeandroid\.smoke-run=/)
   assert.deepEqual(checks, smoke)
   assert.ok(calls.includes(`timeout --kill-after=2s 8s docker rm -f ${cid}`))
+})
+
+test('accepts verified delayed removal after Docker returns an error', t => {
+  const { result, calls } = run(t, 'cleanup-delayed')
+  assert.equal(result.status, 0, result.stderr)
+  assert.ok(calls.slice(calls.indexOf(`docker rm -f ${cid}`)).includes('sleep 2'))
+})
+
+test('does not treat failed Docker lookup as successful removal', t => {
+  const { result } = run(t, 'cleanup-lookup-fail')
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /Docker container lookup failed \(exit 124\)/)
+  assert.match(result.stderr, /Could not clean up AVD/)
 })
 
 for (const mode of ['busy', 'collision']) {

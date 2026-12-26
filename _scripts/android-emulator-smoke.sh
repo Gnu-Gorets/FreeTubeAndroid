@@ -31,16 +31,28 @@ connected=0
 
 owned_cid() {
   local id
-  id=$(docker_control container ls --all --no-trunc --quiet --filter "label=$owner") || return 1
-  [[ -z $id || $id =~ ^[0-9a-f]{64}$ ]] || return 1
+  id=$(docker_control container ls --all --no-trunc --quiet --filter "label=$owner") || {
+    printf 'Docker container lookup failed (exit %s) for %s\n' "$?" "$owner" >&2
+    return 1
+  }
+  [[ -z $id || $id =~ ^[0-9a-f]{64}$ ]] || {
+    printf 'Docker returned unexpected container IDs for %s: %q\n' "$owner" "$id" >&2
+    return 1
+  }
   printf '%s' "$id"
 }
 
 remove_owned_avd() {
-  local cid remaining
+  local cid remaining attempt
   cid=$(owned_cid) || return 1
-  if [[ -z $cid ]] || docker_control rm -f "$cid" >/dev/null; then return; fi
-  remaining=$(owned_cid) && [[ -z $remaining ]]
+  [[ -n $cid ]] || return 0
+  docker_control rm -f "$cid" >/dev/null && return 0
+  printf 'Docker removal failed (exit %s) for %s; checking whether it finished\n' "$?" "$cid" >&2
+  for attempt in 1 2 3; do
+    if remaining=$(owned_cid) && [[ -z $remaining ]]; then return 0; fi
+    if ((attempt < 3)); then sleep 2; fi
+  done
+  return 1
 }
 
 cleanup() {
@@ -123,7 +135,7 @@ docker compose run --rm android-build bash -lc \
 adb_port_is_bound || fail 'Could not verify ADB port binding after build'
 wait_for_avd yes
 
-for check in preflight cold-start settings-sort reload downloads-toggle; do
+for check in preflight cold-start settings-sort reload downloads-toggle webview-ua; do
   adb_port_is_bound || fail 'Could not verify ADB port binding before smoke check'
   booted || fail 'Smoke AVD is no longer booted or connected'
   [[ $(adb_avd shell am get-current-user) == 0 ]] || fail 'Smoke AVD must use Android user 0'
