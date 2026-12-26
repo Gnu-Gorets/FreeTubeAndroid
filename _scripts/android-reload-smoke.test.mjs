@@ -8,8 +8,9 @@ const activity = await readFile(new URL('../android/app/src/main/java/io/freetub
 const smoke = await readFile(new URL('./android-smoke-test.sh', import.meta.url), 'utf8')
 const visibility = activity.match(/const val RELOAD_SMOKE_HISTORY_VISIBLE = """([\s\S]*?)"""/)?.[1]
 const predicate = activity.match(/waitForReloadSmoke\(attempt, ReloadSmokePhase\.RENDERING, "([^"]+)"\)/)?.[1]
+const uaPredicate = activity.match(/private fun runWebViewUaSmokeAction[\s\S]*?webView\.evaluateJavascript\("""([\s\S]*?)"""\)/)?.[1]
 const runner = smoke.match(/^run_web_smoke_action\(\) \{[\s\S]*?^}/m)?.[0]
-assert.ok(visibility && predicate && runner)
+assert.ok(visibility && predicate && uaPredicate && runner)
 
 const script = predicate.replace('$RELOAD_SMOKE_HISTORY_VISIBLE', visibility)
 const page = 'file:///android_asset/index.html#/history'
@@ -47,10 +48,25 @@ test('accepts only visible History content from new bundled document', () => {
   assert.equal(rendered({ url: 'file:///android_asset/index.html#/settings' }), false)
 })
 
+test('WebView smoke requires desktop Linux UA without Android or Mobile tokens', () => {
+  const platform = 'Mozilla/5.0 (X11; Linux x86_64)'
+  const engine = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0'
+  const checks = [
+    [`${platform} ${engine} Safari/537.36`, true],
+    [`Mozilla/5.0 (Linux; Android 14; SM-G973F Build/UP1A; wv) ${engine} Mobile Safari/537.36`, false],
+    [`${platform} ${engine} Mobile Safari/537.36`, false],
+    [`${platform} ${engine} Android Safari/537.36`, false]
+  ]
+  for (const [userAgent, expected] of checks) {
+    assert.equal(runInNewContext(uaPredicate, { navigator: { userAgent } }), expected, userAgent)
+  }
+})
+
 const mockAdb = `
 ACTIVITY=FreeTube/.MainActivity
 TIMEOUT=1
 adb_shell() {
+  [[ $1 == am && $2 == start && $3 == --user && $4 == 0 ]] || return 1
   while (( $# >= 3 )); do
     if [[ $1 == --es && $2 == smoke_request_id ]]; then
       captured=$3
@@ -62,29 +78,31 @@ adb_shell() {
 }
 adb_cmd() {
   [[ $* == 'logcat -d -v brief' && $captured =~ ^[0-9]+-[0-9]+-[0-9]+$ ]] || return 1
-  echo 'I/FreeTubeSmoke: SMOKE_RELOAD_TEST:0-0-0:PASS'
-  if [[ $1 == logcat && $MOCK_RESULT != stale ]]; then
-    printf 'I/FreeTubeSmoke: SMOKE_RELOAD_TEST:%s:%s\\n' "$captured" "$MOCK_RESULT"
+  printf 'I/FreeTubeSmoke: SMOKE_%s_TEST:0-0-0:PASS\\n' "\${MOCK_ACTION^^}"
+  if [[ $MOCK_RESULT != stale ]]; then
+    printf 'I/FreeTubeSmoke: SMOKE_%s_TEST:%s:%s\\n' "\${MOCK_ACTION^^}" "$captured" "$MOCK_RESULT"
   fi
 }
 sleep() { :; }
 `
 
-test('requires exact PASS from current reload request', () => {
-  for (const [outcome, status, message] of [
-    ['PASS', 0, ':PASS'],
-    ['FAIL:history-not-rendered', 1, ':FAIL:history-not-rendered'],
-    ['PASS-pending', 1, ':PASS-pending'],
-    ['stale', 1, ':TIMEOUT']
-  ]) {
-    const result = spawnSync('bash', ['-c', `${mockAdb}\n${runner}\nrun_web_smoke_action reload`], {
-      env: { ...process.env, MOCK_RESULT: outcome },
-      encoding: 'utf8',
-      timeout: 5000
-    })
-    assert.ifError(result.error)
-    assert.equal(result.status, status, result.stdout || result.stderr)
-    assert.ok(result.stdout.trimEnd().endsWith(message), result.stdout)
-    assert.doesNotMatch(result.stdout, /SMOKE_RELOAD_TEST:0-0-0:/)
-  }
-})
+for (const [action, failure] of [['reload', 'history-not-rendered'], ['webview_ua', 'expected-desktop-user-agent']]) {
+  test(`requires exact PASS from current ${action} request`, () => {
+    for (const [outcome, status, message] of [
+      ['PASS', 0, ':PASS'],
+      [`FAIL:${failure}`, 1, `:FAIL:${failure}`],
+      ['PASS-pending', 1, ':PASS-pending'],
+      ['stale', 1, ':TIMEOUT']
+    ]) {
+      const result = spawnSync('bash', ['-c', `${mockAdb}\n${runner}\nrun_web_smoke_action "$MOCK_ACTION"`], {
+        env: { ...process.env, MOCK_ACTION: action, MOCK_RESULT: outcome },
+        encoding: 'utf8',
+        timeout: 5000
+      })
+      assert.ifError(result.error)
+      assert.equal(result.status, status, result.stdout || result.stderr)
+      assert.ok(result.stdout.trimEnd().endsWith(message), result.stdout)
+      assert.doesNotMatch(result.stdout, /_TEST:0-0-0:/)
+    }
+  })
+}

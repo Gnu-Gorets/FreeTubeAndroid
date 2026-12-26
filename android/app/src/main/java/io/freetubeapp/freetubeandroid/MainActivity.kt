@@ -37,6 +37,7 @@ class MainActivity : Activity() {
         const val OPEN_FILE_REQUEST = 1002
         const val DIRECTORY_REQUEST = 1003
         const val OPEN_DOWNLOADS_EXTRA = "open_downloads"
+        private val smokeRequestIdPattern = Regex("[0-9]+-[0-9]+-[0-9]+")
         const val ENTER_PIP_SCRIPT = """
             (() => {
               const player = document.querySelector('.ftVideoPlayer');
@@ -395,6 +396,7 @@ class MainActivity : Activity() {
                     if (action == "fullscreen") runFullscreenSmokeAction()
                     else if (action == "long_press") runLongPressSmokeAction()
                     else if (action == "reload") runReloadSmokeAction(intent.getStringExtra("smoke_request_id"))
+                    else if (action == "webview_ua") runWebViewUaSmokeAction(intent.getStringExtra("smoke_request_id"))
                     else runSmokeAction(action, intent.getStringExtra("query"))
                 }
             }
@@ -405,8 +407,19 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun runWebViewUaSmokeAction(id: String?) {
+        if (id == null || !id.matches(smokeRequestIdPattern)) return
+        webView.evaluateJavascript("""
+            navigator.userAgent.startsWith('Mozilla/5.0 (X11; Linux x86_64)') &&
+              !/\b(?:Android|Mobile)\b/i.test(navigator.userAgent)
+        """) { result ->
+            val status = if (result == "true") "PASS" else "FAIL:expected-desktop-user-agent"
+            Log.i("FreeTubeSmoke", "SMOKE_WEBVIEW_UA_TEST:$id:$status")
+        }
+    }
+
     private fun runReloadSmokeAction(id: String?) {
-        if (id == null || !id.matches(Regex("[0-9]+-[0-9]+-[0-9]+"))) return
+        if (id == null || !id.matches(smokeRequestIdPattern)) return
         if (reloadSmokeAttempt != null) {
             Log.i("FreeTubeSmoke", "SMOKE_RELOAD_TEST:$id:FAIL:already-pending")
             return
