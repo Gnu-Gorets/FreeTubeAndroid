@@ -73,8 +73,10 @@
     grid-area: video;
 
     .videoAreaMargin {
+      position: relative;
       margin-block: 0 16px;
       margin-inline: 0;
+
     }
 
     .videoPlayer {
@@ -130,6 +132,27 @@
 
         .errorIcon {
           font-size: 60px;
+        }
+      }
+    }
+
+    .videoAreaMargin:fullscreen {
+      position: relative;
+      block-size: 100%;
+      inline-size: 100%;
+      margin: 0;
+      overflow: hidden;
+
+      .videoPlayer {
+        block-size: 100%;
+        inline-size: 100%;
+        max-inline-size: none;
+
+        :deep(.player) {
+          block-size: 100%;
+          inline-size: 100%;
+          object-fit: contain;
+          touch-action: none;
         }
       }
     }
