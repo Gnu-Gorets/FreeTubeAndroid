@@ -1,0 +1,60 @@
+---
+name: Android Smoke Comment
+
+'on':
+  workflow_run:
+    workflows: [Android Smoke]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path == '.github/workflows/android-smoke.yml'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      # Keep this job on GitHub metadata only. Never run PR code or download PR artifacts here.
+      - name: Comment with smoke artifact link
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd #v8.0.0
+        with:
+          script: |
+            const run = context.payload.workflow_run
+            const source = run.head_repository
+            if (!source?.owner?.login) return
+
+            const prs = await github.paginate(github.rest.pulls.list, {
+              ...context.repo,
+              state: 'open',
+              base: 'development',
+              head: `${source.owner.login}:${run.head_branch}`
+            })
+            const matches = prs.filter(pr =>
+              pr.base.repo.id === context.payload.repository.id &&
+              pr.base.ref === 'development' &&
+              pr.head.repo?.id === source.id &&
+              pr.head.ref === run.head_branch &&
+              pr.head.sha === run.head_sha
+            )
+            if (matches.length !== 1) return
+            const [pr] = matches
+            if (run.pull_requests?.length && !run.pull_requests.some(linked => linked.number === pr.number)) return
+
+            const name = `android-smoke-${run.run_attempt}`
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+              ...context.repo,
+              run_id: run.id,
+              name
+            })
+            const available = artifacts.filter(artifact => artifact.name === name && !artifact.expired)
+            if (available.length !== 1) return
+            const [artifact] = available
+            const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${run.id}`
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: pr.number,
+              body: `Android Smoke: [logs and screenshots](${url}/artifacts/${artifact.id}) · [run](${url}), attempt ${run.run_attempt} (${run.conclusion}). Artifacts expire after 7 days.`
+            })

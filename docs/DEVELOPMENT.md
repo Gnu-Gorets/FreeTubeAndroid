@@ -162,7 +162,7 @@ This route uses third-party image `budtmo/docker-android:emulator_14.0_v3.9.1-p3
 
 ### GitHub Actions smoke
 
-`Android Smoke` runs this Compose smoke for pull requests into `development` and pushes to `development`, including merges. Download `android-smoke` from workflow run for screenshots and logs, including after test failures. `webview-ua` checks that Android WebView reports desktop Linux User-Agent without Android or Mobile markers. This protects SABR User-Agent workaround without testing live playback.
+`Android Smoke` runs this Compose smoke for pull requests into `development` and pushes to `development`, including merges. Download `android-smoke-<attempt>` from workflow run for screenshots and logs, including after test failures. `Android Smoke Comment` posts this link on matching open pull requests, not on pushes. Links expire after 7 days. `webview-ua` checks that Android WebView reports desktop Linux User-Agent without Android or Mobile markers. This protects SABR User-Agent workaround without testing live playback.
 
 ## Android manual test recording
 
