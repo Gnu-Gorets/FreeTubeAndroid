@@ -1,7 +1,6 @@
 package io.freetubeapp.freetubeandroid
 
 import android.app.Activity
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.graphics.drawable.Icon
 import android.app.NotificationChannel
@@ -711,16 +710,10 @@ class AndroidBridge(
 
     private fun startKeepAlive() {
         if (keepAliveActive) return
-        try {
-            activity.startForegroundService(Intent(activity, KeepAliveService::class.java))
-            keepAliveActive = true
-        } catch (error: Exception) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && error is ForegroundServiceStartNotAllowedException) {
-                Log.w("FreeTubeWebView", "Android denied KeepAliveService start", error)
-            } else {
-                throw error
-            }
-        }
+        keepAliveActive = attemptKeepAliveServiceStart(
+            startService = { activity.startForegroundService(Intent(activity, KeepAliveService::class.java)) },
+            onDenied = { error -> Log.w("FreeTubeWebView", "Android denied KeepAliveService start", error) }
+        )
     }
 
     private fun stopKeepAlive() {
