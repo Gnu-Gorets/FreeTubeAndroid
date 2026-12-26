@@ -700,14 +700,20 @@ class AndroidBridge(
     @JavascriptInterface
     fun updateMediaSessionState(state: String?, position: String?) {
         val playbackState = state?.toIntOrNull() ?: PlaybackState.STATE_PAUSED
-        if (playbackState == PlaybackState.STATE_PLAYING) startKeepAlive() else stopKeepAlive()
+        if (playbackState == PlaybackState.STATE_PLAYING) {
+            if (position == null) startKeepAlive()
+        } else {
+            stopKeepAlive()
+        }
         activity.runOnUiThread { updateMediaState(playbackState, position?.toLongOrNull() ?: 0) }
     }
 
     private fun startKeepAlive() {
         if (keepAliveActive) return
-        activity.startForegroundService(Intent(activity, KeepAliveService::class.java))
-        keepAliveActive = true
+        keepAliveActive = attemptKeepAliveServiceStart(
+            startService = { activity.startForegroundService(Intent(activity, KeepAliveService::class.java)) },
+            onDenied = { error -> Log.w("FreeTubeWebView", "Android denied KeepAliveService start", error) }
+        )
     }
 
     private fun stopKeepAlive() {
