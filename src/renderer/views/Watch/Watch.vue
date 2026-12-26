@@ -13,8 +13,7 @@
     >
       <div class="videoAreaMargin">
         <ft-loader
-          v-if="isLoading || (!videoPlaybackReady && !isUpcoming && !errorMessage)"
-          :class="{ videoLoadingOverlay: !isLoading }"
+          v-if="isLoading"
           :fullscreen="true"
         />
         <ft-shaka-video-player

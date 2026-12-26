@@ -77,12 +77,6 @@
       margin-block: 0 16px;
       margin-inline: 0;
 
-      .videoLoadingOverlay {
-        position: absolute;
-        inset: 0;
-        z-index: 1;
-        block-size: auto;
-      }
     }
 
     .videoPlayer {
@@ -148,12 +142,6 @@
       inline-size: 100%;
       margin: 0;
       overflow: hidden;
-
-      .videoLoadingOverlay {
-        :deep(.container.fullscreen) {
-          block-size: 100%;
-        }
-      }
 
       .videoPlayer {
         block-size: 100%;

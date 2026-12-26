@@ -213,7 +213,6 @@ export default defineComponent({
       firstLoad: true,
       useTheatreMode: false,
       videoPlayerLoaded: false,
-      videoPlaybackReady: false,
       isFamilyFriendly: false,
       isLive: false,
       isLiveContent: false,
@@ -536,7 +535,6 @@ export default defineComponent({
           this.videoId = this.$route.params.id
           this.firstLoad = false
           this.videoPlayerLoaded = false
-          this.videoPlaybackReady = false
           this.isFamilyFriendly = false
           this.isLive = false
           this.isLiveContent = false
@@ -616,7 +614,6 @@ export default defineComponent({
 
         this.firstLoad = true
         this.videoPlayerLoaded = false
-        this.videoPlaybackReady = false
         this.activeFormat = this.defaultVideoFormat
 
         this.checkIfTimestamp()
@@ -653,7 +650,6 @@ export default defineComponent({
 
         this.firstLoad = true
         this.videoPlayerLoaded = false
-        this.videoPlaybackReady = false
         this.activeFormat = this.defaultVideoFormat
 
         this.checkIfTimestamp()
@@ -677,7 +673,6 @@ export default defineComponent({
 
     resetVideoState: function () {
       this.isLoading = true
-      this.videoPlaybackReady = false
       this.isFamilyFriendly = false
       this.isLive = false
       this.liveChat = null
@@ -1760,7 +1755,6 @@ export default defineComponent({
     },
 
     handleVideoFrameReady: function () {
-      this.videoPlaybackReady = true
       this.isPlaylistTransition = false
       this.resumePlaylistPlayback = false
     },
