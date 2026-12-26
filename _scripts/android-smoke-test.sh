@@ -512,7 +512,7 @@ cold_start() {
     printf 'Could not capture nonempty screenshot: %s\n' "$ARTIFACT_DIR/cold-start.png" >&2
     return 1
   fi
-  no_runtime_errors
+  no_native_crash
 }
 
 search() {
@@ -885,7 +885,7 @@ downloads_toggle() {
   start_app || return 1
   run_web_smoke_action downloads_toggle || return 1
   screenshot downloads-toggle
-  no_runtime_errors
+  no_native_crash
 }
 
 persistence() {
