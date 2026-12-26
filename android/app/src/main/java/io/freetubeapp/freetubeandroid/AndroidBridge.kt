@@ -107,7 +107,7 @@ class AndroidBridge(
     fun enqueueDownload(requestJson: String): String {
         val id = downloadManager.enqueue(JSONObject(requestJson))
         DownloadService.start(activity)
-        return id.toString()
+        return id
     }
 
     @JavascriptInterface
@@ -822,7 +822,7 @@ class AndroidBridge(
             streamsJson?.let { registerExternalStreamsManifest(it, headers, maxQuality) }
                 ?: registerExternalStream(
                     when {
-                        useManifest -> manifestUrl!!
+                        useManifest -> requireNotNull(manifestUrl)
                         usePendingRelay -> ""
                         else -> url
                     },
