@@ -7,18 +7,19 @@
       noSidebar: !theatrePossible
     }"
   >
-    <ft-loader
-      v-if="isLoading"
-      :fullscreen="true"
-    />
     <div
-      v-if="(isFamilyFriendly || !showFamilyFriendlyOnly)"
+      v-if="isPlaylistTransition || isFamilyFriendly || !showFamilyFriendlyOnly"
       class="videoArea"
     >
       <div class="videoAreaMargin">
+        <ft-loader
+          v-if="isLoading"
+          :fullscreen="true"
+        />
         <ft-shaka-video-player
-          v-if="!isLoading && (!isUpcoming || playabilityStatus === 'OK') && !errorMessage"
+          v-if="isPlaylistTransition || (!isLoading && (!isUpcoming || playabilityStatus === 'OK') && !errorMessage)"
           ref="player"
+          :key="playerMountKey"
           :manifest-src="manifestSrc"
           :manifest-mime-type="manifestMimeType"
           :sabr-data="sabrData"
@@ -39,7 +40,7 @@
           :use-theatre-mode="useTheatreMode"
           :autoplay-possible="autoplayPossible"
           :autoplay-enabled="autoplayEnabled"
-          :autoplay-on-load="resumeDownloadedPlayback"
+          :autoplay-on-load="resumeDownloadedPlayback || resumePlaylistPlayback"
           :watching-playlist="watchingPlaylist"
           :vr-projection="vrProjection"
           :start-in-fullscreen="startNextVideoInFullscreen"
@@ -50,6 +51,7 @@
           class="videoPlayer"
           @error="handlePlayerError"
           @loaded="handleVideoLoaded"
+          @frame-ready="handleVideoFrameReady"
           @play="handleDownloadedPlaybackStarted"
           @timeupdate="updateCurrentChapter"
           @ended="handleVideoEnded"
