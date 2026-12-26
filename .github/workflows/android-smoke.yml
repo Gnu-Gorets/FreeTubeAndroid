@@ -23,6 +23,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up ADB
+        shell: bash
+        run: |
+          if [[ -n ${ANDROID_HOME:-} && -x "$ANDROID_HOME/platform-tools/adb" ]]; then
+            echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          elif ! command -v adb >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends adb
+          fi
+
       - name: Run Android smoke checks
         shell: bash
         timeout-minutes: 40
