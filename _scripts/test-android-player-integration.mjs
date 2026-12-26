@@ -14,6 +14,12 @@ assert.match(player, /updateMediaSessionState\(STATE_PAUSED, Math\.floor\(video\
 assert.match(player, /updateMediaSessionState\(STATE_NONE, Math\.floor\(video\.value\.currentTime \* 1000\)\)/)
 assert.match(player, /updateMediaSessionState\(STATE_BUFFERING, Math\.floor\(videoElement\.currentTime \* 1000\)\)/)
 assert.match(mediaSession, /export const STATE_NONE = 0/)
+assert.match(bridge, /if \(playbackState == PlaybackState\.STATE_PLAYING\) \{\s+if \(position == null\) startKeepAlive\(\)/)
+assert.match(bridge, /keepAliveActive = attemptKeepAliveServiceStart\(/)
+const keepAliveStart = await readFile('android/app/src/main/java/io/freetubeapp/freetubeandroid/KeepAliveServiceStart.kt', 'utf8')
+assert.match(keepAliveStart, /error !is ForegroundServiceStartNotAllowedException/)
+assert.match(keepAliveStart, /onDenied\(error\)/)
+assert.match(keepAliveStart, /throw error/)
 
 for (const event of ['media-play', 'media-pause', 'media-seek', 'media-seek-forward', 'media-seek-backward', 'media-seek-forward-start', 'media-seek-backward-start', 'media-seek-stop', 'app-pause', 'app-resume']) {
   assert.match(player, new RegExp(`window\\.addEventListener\\('${event}'`))
