@@ -192,6 +192,7 @@ export default defineComponent({
   emits: [
     'error',
     'loaded',
+    'frame-ready',
     'play',
     'ended',
     'timeupdate',
@@ -222,6 +223,8 @@ export default defineComponent({
     /** @type {import('vue').Ref<HTMLCanvasElement | null>} */
     const vrCanvas = ref(null)
 
+    let firstFrameCallbackId = null
+    let firstFrameEmitted = false
     const hasLoaded = ref(false)
 
     const hasMultipleAudioTracks = ref(false)
@@ -871,6 +874,10 @@ export default defineComponent({
         displayInVrMode: useVrMode.value
       }
 
+      if (process.env.IS_ANDROID && container.value?.parentElement) {
+        uiConfig.fullScreenElement = container.value.parentElement
+      }
+
       /** @type {string[]} */
       let elementList
 
@@ -1361,8 +1368,25 @@ export default defineComponent({
       emit('ended')
     }
 
+    function emitFrameReady() {
+      if (firstFrameEmitted) return
+      firstFrameEmitted = true
+      emit('frame-ready')
+    }
+
     function handleCanPlay() {
       isBuffering.value = false
+
+      if (!firstFrameEmitted && firstFrameCallbackId === null) {
+        if (props.format === 'audio' || (!autoplayVideos.value && !props.autoplayOnLoad) || typeof video.value.requestVideoFrameCallback !== 'function') {
+          emitFrameReady()
+        } else {
+          firstFrameCallbackId = video.value.requestVideoFrameCallback(() => {
+            firstFrameCallbackId = null
+            emitFrameReady()
+          })
+        }
+      }
 
       if (props.autoplayOnLoad && video.value.paused) {
         video.value.play().catch(error => console.warn('[Player] Downloaded next autoplay failed', error))
@@ -2970,7 +2994,7 @@ export default defineComponent({
         isLandscape = playerBounds !== undefined && playerBounds.width > playerBounds.height
       }
 
-      fullscreenLandscape.value = fullscreenElement === container.value && isLandscape
+      fullscreenLandscape.value = (fullscreenElement === container.value || fullscreenElement === container.value?.parentElement) && isLandscape
     }
 
     function fullscreenChangeHandler() {
@@ -3357,9 +3381,13 @@ export default defineComponent({
         createChapterMarkers()
       }
 
-      if (startInFullscreen && process.env.IS_ELECTRON) {
+      if (startInFullscreen) {
         startInFullscreen = false
-        window.ftElectron.requestFullscreen()
+        if (process.env.IS_ELECTRON) {
+          window.ftElectron.requestFullscreen()
+        } else if (process.env.IS_ANDROID && !document.fullscreenElement) {
+          ui.getControls().toggleFullScreen()
+        }
       }
     }
 
@@ -3535,6 +3563,9 @@ export default defineComponent({
 
     onBeforeUnmount(() => {
       hasLoaded.value = false
+      if (firstFrameCallbackId !== null && video.value?.cancelVideoFrameCallback) {
+        video.value.cancelVideoFrameCallback(firstFrameCallbackId)
+      }
       document.body.classList.remove('playerFullWindow')
 
       document.removeEventListener('keydown', keyboardShortcutHandler)
