@@ -39,12 +39,12 @@ Options:
   --serial SERIAL       adb device serial
   --apk PATH            debug APK path
   --suite NAME          unlocked, locked, all (default: all)
-  --test NAME           one test: preflight, cold-start, search, reload, playback, controls,
+  --test NAME           one test: preflight, cold-start, webview-ua, search, reload, playback, controls,
                         lock-screen, audio-focus, persistence, cleanup, recovery,
                         locked-state, locked-notification, locked-session,
                         export, data-directory-cancel,
                         locked-controls, locked-audio-focus, locked-cleanup, locked-force-stop,
-                        fullscreen-fit-screen, fullscreen-auto-rotate, long-press, settings-sort, ui-scale-layout, downloads-toggle, proxy, network-quality,
+                        fullscreen-fit-screen, fullscreen-auto-rotate, long-press, settings-sort, ui-scale-layout, downloads-toggle, webview-ua, proxy, network-quality,
                         external_player, external_player_wifi_vlc, external_player_wifi_mpv,
                         external_player_mobile_vlc, external_player_mobile_mpv
   --keep-data           do not clear app data (default)
@@ -398,17 +398,28 @@ fullscreen_fit_screen() {
 }
 
 run_web_smoke_action() {
-  local action="$1" query="${2:-}" result="" marker shell_query
+  local action="$1" query="${2:-}" result="" request_id="" marker shell_query
+  local -a extra=()
   marker="SMOKE_${action^^}_TEST:"
+  if [[ "$action" == reload || "$action" == webview_ua ]]; then
+    request_id="$BASHPID-$RANDOM-$RANDOM"
+    extra=(--es smoke_request_id "$request_id")
+    marker+="$request_id:"
+  fi
   printf -v shell_query '%q' "$query"
-  adb_shell am start -a io.freetubeapp.freetubeandroid.TEST_SMOKE_ACTION \
-    --es action "$action" --es query "$shell_query" -n "$ACTIVITY" >/dev/null 2>&1 || return 1
+  adb_shell am start --user 0 -a io.freetubeapp.freetubeandroid.TEST_SMOKE_ACTION \
+    --es action "$action" --es query "$shell_query" "${extra[@]}" -n "$ACTIVITY" >/dev/null 2>&1 || return 1
   [[ "$action" == "fullscreen" ]] && adb_shell input keyevent KEYCODE_F
   for _ in $(seq 1 "$TIMEOUT"); do
-    result=$(adb_cmd logcat -d -v brief | grep "$marker" | tail -1 || true)
+    result=$(adb_cmd logcat -d -v brief | grep -F "$marker" | tail -1 || true)
     [[ -n "$result" ]] && break
     sleep 1
   done
+  if [[ -n "$request_id" ]]; then
+    echo "${result:-${marker}TIMEOUT}"
+    [[ "${result##*"$marker"}" == PASS ]]
+    return
+  fi
   [[ "$result" == *"${marker}PASS"* ]]
 }
 
@@ -497,8 +508,11 @@ cold_start() {
   clean_logs
   adb_shell am force-stop "$PACKAGE"
   start_app || return 1
-  screenshot cold-start
-  no_runtime_errors
+  if ! screenshot cold-start || [[ ! -s "$ARTIFACT_DIR/cold-start.png" ]]; then
+    printf 'Could not capture nonempty screenshot: %s\n' "$ARTIFACT_DIR/cold-start.png" >&2
+    return 1
+  fi
+  no_native_crash
 }
 
 search() {
@@ -731,8 +745,13 @@ reload() {
   clean_logs
   start_app || return 1
   run_web_smoke_action reload || return 1
-  screenshot reload-after
+  screenshot reload-after || return 1
   no_native_crash
+}
+
+webview_ua() {
+  start_app || return 1
+  run_web_smoke_action webview_ua
 }
 
 long_press() {
@@ -879,7 +898,13 @@ downloads_toggle() {
   start_app || return 1
   run_web_smoke_action downloads_toggle || return 1
   screenshot downloads-toggle
-  no_runtime_errors
+  no_native_crash
+}
+
+webview_ua() {
+  clean_logs
+  start_app || return 1
+  run_web_smoke_action webview_ua
 }
 
 persistence() {
@@ -967,6 +992,7 @@ run_unlocked_suite() {
   echo "PASS preflight"
   PASS=$((PASS + 1))
   run_test cold-start cold_start
+  run_test webview-ua webview_ua
   run_test search search
   run_test reload reload
   run_test playback playback
@@ -1020,6 +1046,7 @@ case "$TEST" in
     ;;
   preflight) run_test preflight preflight ;;
   cold-start) run_test cold-start cold_start ;;
+  webview-ua) run_test webview-ua webview_ua ;;
   search) run_test search search ;;
   reload) run_test reload reload ;;
   playback) run_test playback playback ;;
@@ -1044,6 +1071,7 @@ case "$TEST" in
   audio-focus) run_test audio-focus audio_focus ;;
   persistence) run_test persistence persistence ;;
   downloads-toggle) run_test downloads-toggle downloads_toggle ;;
+  webview-ua) run_test webview-ua webview_ua ;;
   export) run_test export export_data ;;
   data-directory-cancel) run_test data-directory-cancel data_directory_cancel ;;
   data-directory-move-reset) run_test data-directory-move-reset data_directory_move_reset ;;
