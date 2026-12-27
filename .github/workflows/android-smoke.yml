@@ -6,6 +6,11 @@ name: Android Smoke
     branches:
       - development
       - beta/0.26.1
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
   push:
     branches:
       - development
