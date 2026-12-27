@@ -488,7 +488,7 @@ class MainActivity : Activity() {
     }
 
     private fun runSmokeAction(action: String?, query: String?) {
-        if (action != "search" && action != "settings" && action != "fit" && action != "fit_visual" && action != "fullscreen" && action != "long_press" && action != "reload" && action != "video_state" && action != "proxy" && action != "proxy_off" && action != "data_export" && action != "data_select" && action != "data_reset" && action != "persistence_set" && action != "persistence_check" && action != "scale_layout" && action != "external_player" && action != "external_player_enable" && action != "downloads_toggle") {
+        if (action != "search" && action != "settings" && action != "fit" && action != "fit_visual" && action != "fullscreen" && action != "long_press" && action != "reload" && action != "video_state" && action != "proxy" && action != "proxy_off" && action != "data_export" && action != "data_select" && action != "data_reset" && action != "persistence_set" && action != "persistence_check" && action != "scale_layout" && action != "external_player" && action != "external_player_enable" && action != "downloads_toggle" && action != "webview_ua") {
             Log.i("FreeTubeSmoke", "SMOKE_ACTION:$action:FAIL:unsupported")
             return
         }
@@ -602,6 +602,12 @@ class MainActivity : Activity() {
                   console.log('SMOKE_EXTERNAL_PLAYER_TEST:PASS:' + index + ':' + playerPackage);
                 };
                 open();
+                return;
+              }
+              if ('$action' === 'webview_ua') {
+                const userAgent = navigator.userAgent;
+                const passed = userAgent.startsWith('Mozilla/5.0 (X11; Linux x86_64)') && !/\b(?:Android|Mobile)\b/i.test(userAgent);
+                console.log('SMOKE_WEBVIEW_UA_TEST:' + (passed ? 'PASS' : 'FAIL'));
                 return;
               }
               if ('$action' === 'video_state') {

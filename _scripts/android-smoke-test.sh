@@ -44,7 +44,7 @@ Options:
                         locked-state, locked-notification, locked-session,
                         export, data-directory-cancel,
                         locked-controls, locked-audio-focus, locked-cleanup, locked-force-stop,
-                        fullscreen-fit-screen, fullscreen-auto-rotate, long-press, settings-sort, ui-scale-layout, downloads-toggle, proxy, network-quality,
+                        fullscreen-fit-screen, fullscreen-auto-rotate, long-press, settings-sort, ui-scale-layout, downloads-toggle, webview-ua, proxy, network-quality,
                         external_player, external_player_wifi_vlc, external_player_wifi_mpv,
                         external_player_mobile_vlc, external_player_mobile_mpv
   --keep-data           do not clear app data (default)
@@ -882,6 +882,12 @@ downloads_toggle() {
   no_runtime_errors
 }
 
+webview_ua() {
+  clean_logs
+  start_app || return 1
+  run_web_smoke_action webview_ua
+}
+
 persistence() {
   clean_logs
   start_app || return 1
@@ -967,6 +973,7 @@ run_unlocked_suite() {
   echo "PASS preflight"
   PASS=$((PASS + 1))
   run_test cold-start cold_start
+  run_test webview-ua webview_ua
   run_test search search
   run_test reload reload
   run_test playback playback
@@ -1044,6 +1051,7 @@ case "$TEST" in
   audio-focus) run_test audio-focus audio_focus ;;
   persistence) run_test persistence persistence ;;
   downloads-toggle) run_test downloads-toggle downloads_toggle ;;
+  webview-ua) run_test webview-ua webview_ua ;;
   export) run_test export export_data ;;
   data-directory-cancel) run_test data-directory-cancel data_directory_cancel ;;
   data-directory-move-reset) run_test data-directory-move-reset data_directory_move_reset ;;
