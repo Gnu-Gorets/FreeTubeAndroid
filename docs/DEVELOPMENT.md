@@ -162,7 +162,11 @@ This route uses third-party image `budtmo/docker-android:emulator_14.0_v3.9.1-p3
 
 ### GitHub Actions smoke
 
-`Android Smoke` runs this Compose smoke for pull requests into `development` and pushes to `development`, including merges. Download `android-smoke-<attempt>` from workflow run for screenshots and logs, including after test failures. `Android Smoke Comment` posts this link on matching open pull requests, not on pushes. Links expire after 7 days. `webview-ua` checks that Android WebView reports desktop Linux User-Agent without Android or Mobile markers. This protects SABR User-Agent workaround without testing live playback.
+`Android Smoke` runs Compose smoke for pull requests into `development` or `master` and pushes to either branch, including merges. `master` needs its own copy of workflow and Compose runner. Download `android-smoke-<attempt>` from workflow run for screenshots and logs, including after test failures. `Android Smoke Comment` posts this link only on matching open pull requests into `development`. Links expire after 7 days. `webview-ua` checks that Android WebView reports desktop Linux User-Agent without Android or Mobile markers. This protects SABR User-Agent workaround without testing live playback.
+
+## Master sync
+
+`Sync master with upstream` runs from default branch (`development`). It rebases fork `master` on upstream `master` only after both Android workflows land on fork `master`. Verify first run with manual dispatch from `development`. `PUSH_TOKEN` needs write access to fork `master`. Branch protection must permit workflow updates. Conflicts and concurrent pushes stop sync without overwriting remote changes.
 
 ## Android manual test recording
 

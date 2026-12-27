@@ -1,0 +1,43 @@
+name: Sync master with upstream
+
+'on':
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-master
+  cancel-in-progress: false
+
+jobs:
+  rebase:
+    if: github.repository == 'Gnu-Gorets/FreeTubeAndroid' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-slim
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          token: ${{ secrets.PUSH_TOKEN }}
+
+      - name: Rebase master on upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(git rev-parse HEAD)
+          if ! git cat-file -e "$expected:.github/workflows/android-smoke.yml" ||
+             ! git cat-file -e "$expected:.github/workflows/android-beta-release.yml"; then
+            echo 'Skip sync until Android CI is on master'
+            exit 0
+          fi
+          git fetch --no-tags https://github.com/FreeTubeApp/FreeTube.git refs/heads/master
+          upstream=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor "$upstream" "$expected"; then
+            exit 0
+          fi
+          git -c user.name='Gnu._Gorets' -c user.email='164275518+Gnu-Gorets@users.noreply.github.com' rebase "$upstream"
+          git push --force-with-lease="refs/heads/master:$expected" origin HEAD:refs/heads/master
