@@ -206,6 +206,10 @@ export default defineComponent({
       startNextVideoInFullscreen: false,
       startNextVideoInFullwindow: false,
       startNextVideoInPip: false,
+      isPlaylistTransition: false,
+      resumePlaylistPlayback: false,
+      playerMountKey: 0,
+      isReloadingView: false,
       isLoading: true,
       firstLoad: true,
       useTheatreMode: false,
@@ -516,35 +520,113 @@ export default defineComponent({
   },
   methods: {
     async reloadView() {
-      console.warn('[Downloads] reloadView start ' + JSON.stringify({ routeId: this.$route.params.id, backendPreference: this.backendPreference }))
-      await this.handleRouteChange()
+      if (this.isReloadingView) return
 
-      if (this.$refs.player) {
-        await this.destroyPlayer()
-      }
+      const wasPlaylistTransition = this.isPlaylistTransition
+      const isPlaylistTransition = this.watchingPlaylist && this.playlistType !== 'downloaded' &&
+        this.playlistId === this.$route.query.playlistId && !this.isLoading &&
+        this.videoId && this.videoId !== this.$route.params.id
 
-      // react to route changes...
-      this.videoId = this.$route.params.id
-      this.resetVideoState()
-      await this.$nextTick()
+      try {
+        this.isReloadingView = true
+        await this.handleRouteChange()
 
-      this.firstLoad = true
-      this.videoPlayerLoaded = false
-      this.activeFormat = this.defaultVideoFormat
+        if (isPlaylistTransition) {
+          const player = this.$refs.player
+          this.isPlaylistTransition = true
+          if (!wasPlaylistTransition) {
+            this.resumePlaylistPlayback = Boolean(player && !player.isPaused())
+            player?.pause()
+          }
+          this.videoId = this.$route.params.id
+          this.firstLoad = false
+          this.videoPlayerLoaded = false
+          this.isFamilyFriendly = false
+          this.isLive = false
+          this.isLiveContent = false
+          this.isUpcoming = false
+          this.isPostLiveDvr = false
+          this.isUnlisted = false
+          this.playabilityStatus = ''
+          this.errorMessage = null
+          this.thumbnail = ''
+          this.videoChapters = []
+          this.videoCurrentChapterIndex = 0
+          this.videoStoryboardSrc = ''
+          this.manifestSrc = null
+          this.manifestMimeType = MANIFEST_TYPE_DASH
+          this.sabrData = null
+          this.legacyFormats = []
+          this.downloadFormats = []
+          this.captions = []
+          this.hlsAudioMetadata = []
+          this.vrProjection = null
+          this.streamingDataExpiryDate = null
+          this.adEndTimeUnixMs = 0
+          this.customErrorIcon = null
+          this.checkIfTimestamp()
+          this.checkIfPlaylist()
+          this.setViewingModeOnRouteChange()
 
-      this.checkIfTimestamp()
-      this.checkIfPlaylist()
-      this.setViewingModeOnRouteChange()
+          if (this.backendPreference === 'local') {
+            await this.getVideoInformationLocal()
+          } else if (this.backendPreference === 'invidious') {
+            await this.getVideoInformationInvidious()
+          }
 
-      if (await this.loadDownloadedMission()) return
+          if (this.$route.params.id !== this.videoId) {
+            if (this.playlistId !== this.$route.query.playlistId) this.resumePlaylistPlayback = false
+            this.isReloadingView = false
+            await this.reloadView()
+            return
+          }
 
-      switch (this.backendPreference) {
-        case 'local':
-          await this.getVideoInformationLocal()
-          break
-        case 'invidious':
-          this.getVideoInformationInvidious()
-          break
+          if (player) await this.destroyPlayer()
+          this.activeFormat = this.defaultVideoFormat
+          if ((this.activeFormat === 'dash' || this.activeFormat === 'audio') && this.manifestSrc === null && this.legacyFormats.length > 0) {
+            this.activeFormat = 'legacy'
+          } else if (this.activeFormat === 'legacy' &&
+            (this.isLive || this.isPostLiveDvr || this.legacyFormats.length === 0) && this.manifestSrc !== null) {
+            this.activeFormat = 'dash'
+          } else if (this.activeFormat === 'audio' && (this.isLive || this.isPostLiveDvr) &&
+            this.manifestMimeType === MANIFEST_TYPE_HLS && !this.manifestSrc.includes('/demuxed/1')) {
+            this.activeFormat = 'dash'
+          }
+          this.playerMountKey++
+          if (this.errorMessage || (this.isUpcoming && this.playabilityStatus !== 'OK') ||
+            (this.showFamilyFriendlyOnly && !this.isFamilyFriendly)) {
+            this.isPlaylistTransition = false
+            this.resumePlaylistPlayback = false
+          }
+          return
+        }
+
+        if (this.$refs.player) await this.destroyPlayer()
+        this.isPlaylistTransition = false
+        this.resumePlaylistPlayback = false
+        this.videoId = this.$route.params.id
+        this.resetVideoState()
+        await this.$nextTick()
+
+        this.firstLoad = true
+        this.videoPlayerLoaded = false
+        this.activeFormat = this.defaultVideoFormat
+        this.checkIfTimestamp()
+        this.checkIfPlaylist()
+        this.setViewingModeOnRouteChange()
+
+        if (await this.loadDownloadedMission()) return
+
+        switch (this.backendPreference) {
+          case 'local':
+            await this.getVideoInformationLocal()
+            break
+          case 'invidious':
+            await this.getVideoInformationInvidious()
+            break
+        }
+      } finally {
+        this.isReloadingView = false
       }
     },
 
@@ -1239,7 +1321,7 @@ export default defineComponent({
             copyToClipboard(err)
           })
           showToast(this.t('Falling back to Invidious API'))
-          this.getVideoInformationInvidious()
+          return this.getVideoInformationInvidious()
         } else {
           this.isLoading = false
 
@@ -1257,7 +1339,7 @@ export default defineComponent({
         this.isLoading = true
       }
 
-      invidiousGetVideoInformation(this.videoId)
+      return invidiousGetVideoInformation(this.videoId)
         .then(async result => {
           if (result.error) {
             throw new Error(result.error)
@@ -1449,7 +1531,7 @@ export default defineComponent({
               copyToClipboard(err)
             })
             showToast(this.t('Falling back to Local API'))
-            this.getVideoInformationLocal()
+            return this.getVideoInformationLocal()
           } else {
             this.isLoading = false
 
@@ -1628,6 +1710,11 @@ export default defineComponent({
 
     handleDownloadedPlaybackStarted: function () {
       this.resumeDownloadedPlayback = false
+    },
+
+    handleVideoFrameReady: function () {
+      this.isPlaylistTransition = false
+      this.resumePlaylistPlayback = false
     },
 
     handleVideoLoaded: function () {
@@ -1910,13 +1997,18 @@ export default defineComponent({
 
     handleRouteChange: function () {
       this.abortAutoplayCountdown(true)
-      this.handleWatchProgressAutoSave()
+      if (!this.isPlaylistTransition) this.handleWatchProgressAutoSave()
     },
 
     /**
      * @param {import('shaka-player/dist/shaka-player.ui').default.util.Error} error
      */
     handlePlayerError: function (error) {
+      if (this.isPlaylistTransition) {
+        this.isPlaylistTransition = false
+        this.resumePlaylistPlayback = false
+      }
+
       // the error is logged to the console inside the player so we don't have to do it here
 
       const { Code } = shaka.util.Error
