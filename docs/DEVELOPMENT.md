@@ -26,6 +26,10 @@ docker compose run --rm android-build bash -lc \
 
 Debug APK: `android/app/build/outputs/apk/debug/app-debug.apk`. Do not edit generated files in `android/app/src/main/assets/` or `dist/`.
 
+## Android smoke on GitHub
+
+`Android Smoke` runs on pull requests into `master` and pushes to `master`, including merges. It builds debug APK in Docker and tests it on disposable Android emulator. Download `android-smoke-<attempt>` from workflow run for logs and screenshots. Artifacts expire after seven days.
+
 ## Android device checks
 
 Before device tests, verify authorization and active user:
