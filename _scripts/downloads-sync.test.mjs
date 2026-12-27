@@ -51,7 +51,7 @@ test('download foreground service is declared with required permissions', () => 
 })
 
 test('download service starts after mission enqueue', () => {
-  assert.match(bridge, /val id = downloadManager\.enqueue\(JSONObject\(requestJson\)\)\s*DownloadService\.start\(activity\)\s*return id\.toString\(\)/)
+  assert.match(bridge, /val id = downloadManager\.enqueue\(JSONObject\(requestJson\)\)\s*DownloadService\.start\(activity\)\s*return id\s*}/)
 })
 
 test('download URL validation bridge matches renderer contract', async () => {
