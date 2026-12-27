@@ -29,12 +29,11 @@ jobs:
             const prs = await github.paginate(github.rest.pulls.list, {
               ...context.repo,
               state: 'open',
-              base: 'development',
               head: `${source.owner.login}:${run.head_branch}`
             })
             const matches = prs.filter(pr =>
               pr.base.repo.id === context.payload.repository.id &&
-              pr.base.ref === 'development' &&
+              ['development', 'beta/0.26.1'].includes(pr.base.ref) &&
               pr.head.repo?.id === source.id &&
               pr.head.ref === run.head_branch &&
               pr.head.sha === run.head_sha

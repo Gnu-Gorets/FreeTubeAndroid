@@ -5,9 +5,11 @@ name: Android Smoke
   pull_request:
     branches:
       - development
+      - beta/0.26.1
   push:
     branches:
       - development
+      - beta/0.26.1
 
 permissions:
   contents: read
